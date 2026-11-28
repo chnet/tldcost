@@ -79,7 +79,7 @@ export const en: Messages = {
         'Year 1 is a promotional price. Its term and conditions are in the footnote and in the details.',
       verified: 'The provider has confirmed its data; the affiliation has been checked.',
       operator:
-        'The operator of tldcost sells domains under this name itself. The same rules apply as for everyone: no highlighting, no different sorting.',
+        'The operator of tldcost sells domains under this name itself. The same rules apply as for everyone: no highlighting of its own, no different sorting.',
     },
     bestSample: 'highlighted',
     bestLegend: {

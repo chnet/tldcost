@@ -82,7 +82,7 @@ export const de = {
         'Jahr 1 ist ein Aktionspreis. Laufzeit und Bedingungen stehen in der Fußnote und in den Details.',
       verified: 'Der Anbieter hat seine Daten bestätigt, die Zugehörigkeit ist geprüft.',
       operator:
-        'Der Betreiber von tldcost verkauft unter diesem Namen selbst Domains. Gleiche Regeln wie für alle: keine Hervorhebung, keine andere Sortierung.',
+        'Der Betreiber von tldcost verkauft unter diesem Namen selbst Domains. Gleiche Regeln wie für alle: keine eigene Hervorhebung, keine andere Sortierung.',
     },
     bestSample: 'hervorgehoben',
     bestLegend: {

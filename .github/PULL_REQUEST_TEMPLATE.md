@@ -28,6 +28,10 @@ Closes #
 - [ ] Gross/net is right (`vat_included`).
 - [ ] Promotional prices: `year1` with the promotion, `year1_regular` without, conditions in `promo.conditions`.
 
+## Contributor statement (required for changes in `data/`)
+
+- [ ] PLACEHOLDER (wording pending owner approval): contributor statement, facts only, published under CC BY 4.0
+
 ## Connection to the provider (required for changes in `data/`)
 
 - [ ] I have no connection to any affected provider.

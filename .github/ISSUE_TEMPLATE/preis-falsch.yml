@@ -137,3 +137,5 @@ body:
       options:
         - label: The source is public and can be opened without logging in.
           required: true
+        - label: 'PLACEHOLDER (wording pending owner approval): contributor statement, facts only, published under CC BY 4.0'
+          required: true

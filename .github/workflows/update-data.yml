@@ -2,7 +2,19 @@
 # and a passing gate it pushes branch data/update-<date> (GITHUB_TOKEN, contents: write; main stays
 # protected) and creates/updates the issue "Datenupdate <date>: …" with the report and a compare link. A
 # person opens the PR from that link, so CI runs normally. A failing gate pushes nothing; the issue
-# carries the reasons. Logic and tests: scripts/update-data-report.mjs. No secrets, no AWS.
+# carries the reasons. Logic and tests: scripts/update-data-report.mjs. No AWS.
+#
+# Cloudflare (owner decision and token test 2026-11-28): the adapter cloudflare calls the Registrar
+# API domain-check with an API token that may only read ("Registrar Domains: Read") and the ID of the
+# account it belongs to. Both are secrets of the GitHub environment 'cloudflare-prices' (deployment
+# branches: main only), never repository secrets:
+#   CLOUDFLARE_REGISTRAR_TOKEN       API token
+#   CLOUDFLARE_REGISTRAR_ACCOUNT_ID  account ID (part of the API path; never printed)
+# Only the scheduled run on main uses the environment, and only the Scrape step gets the values (a
+# second guard on the ref). Without them (manual runs, other refs) the adapter makes no request and
+# reports the Cloudflare TLDs as failed; nothing is written for them. Before any log is printed, the
+# Scrape step checks the log, the summary, the report and data/ for both values and stops if one
+# shows up. This workflow has no pull_request or pull_request_target trigger.
 name: Update data
 
 on:
@@ -28,6 +40,9 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The Cloudflare secrets live in this environment (deployment branches: main). Other runs use no
+    # environment, so a dry run on another ref still starts.
+    environment: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' && 'cloudflare-prices' || '' }}
     permissions:
       contents: write # push data/update-<date> (main is protected by the org ruleset)
       issues: write # tracking issue "Datenupdate <date>: …"
@@ -66,6 +81,10 @@ jobs:
       # The report path must be absolute: npm -w runs the script with cwd scraper/.
       - name: Scrape
         id: scrape
+        env:
+          # second guard: the values reach the scraper only in the scheduled run on main
+          CLOUDFLARE_REGISTRAR_TOKEN: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' && secrets.CLOUDFLARE_REGISTRAR_TOKEN || '' }}
+          CLOUDFLARE_REGISTRAR_ACCOUNT_ID: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' && secrets.CLOUDFLARE_REGISTRAR_ACCOUNT_ID || '' }}
         run: |
           args=(--report "$RUNNER_TEMP/scrape-report.json")
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
@@ -74,6 +93,24 @@ jobs:
             > "$RUNNER_TEMP/scrape-summary.txt" 2> "$RUNNER_TEMP/scrape-log.txt"
           code=$?
           set -e
+          # Leak check before anything is printed or published: neither Cloudflare value may appear
+          # in the log, the summary, the report or the data files. Nothing is printed on a hit.
+          leak=0
+          for value in "$CLOUDFLARE_REGISTRAR_TOKEN" "$CLOUDFLARE_REGISTRAR_ACCOUNT_ID"; do
+            [ -n "$value" ] || continue
+            for f in "$RUNNER_TEMP/scrape-log.txt" "$RUNNER_TEMP/scrape-summary.txt" \
+              "$RUNNER_TEMP/scrape-report.json"; do
+              if [ -f "$f" ] && grep -qF -- "$value" "$f"; then leak=1; fi
+            done
+            if grep -rqF -- "$value" data; then leak=1; fi
+          done
+          if [ "$leak" = "1" ]; then
+            : > "$RUNNER_TEMP/scrape-log.txt"
+            : > "$RUNNER_TEMP/scrape-summary.txt"
+            rm -f "$RUNNER_TEMP/scrape-report.json"
+            echo "::error::A Cloudflare secret appeared in the scraper output or in data/. Nothing printed, nothing pushed."
+            exit 1
+          fi
           echo "::group::Scraper log"; cat "$RUNNER_TEMP/scrape-log.txt"; echo "::endgroup::"
           cat "$RUNNER_TEMP/scrape-summary.txt"
           echo "Scraper exit $code"

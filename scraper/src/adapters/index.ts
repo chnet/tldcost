@@ -2,6 +2,7 @@ import type { Adapter } from '../types.js';
 import { allinkl } from './all-inkl.js';
 import { checkdomain } from './checkdomain.js';
 import { chnetDomains } from './chnet-domains.js';
+import { cloudflare } from './cloudflare.js';
 import { domainfactory } from './domainfactory.js';
 import { hetzner } from './hetzner.js';
 import { inwx } from './inwx.js';
@@ -17,6 +18,7 @@ export const ADAPTERS: readonly Adapter[] = [
   allinkl,
   checkdomain,
   chnetDomains,
+  cloudflare,
   domainfactory,
   hetzner,
   inwx,

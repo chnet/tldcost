@@ -1,7 +1,9 @@
 # Dependabot version updates: weekly, grouped, few open PRs.
 #
 # - cooldown 14 days: a new version is proposed only when it is at least 14 days old (project rule
-#   for new versions). It does not delay security updates.
+#   for new versions). It does not delay security updates. Security updates are exempt from the
+#   project rule as well: a security fix may be merged before it is 14 days old (owner decision
+#   2026-11-28, docs/decisions.md).
 # - npm: one root entry covers all workspaces (packages/*, site, scraper, infra) through the root
 #   package-lock.json.
 # - @types/node: no major updates. The types must match the Node runtime (.nvmrc, workflows and

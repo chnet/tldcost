@@ -85,6 +85,7 @@ export default function RowDetail({
   }, [d.history]);
   const name = meta?.name ?? row.providerId;
   const mode = vat === 'gross' ? L.m.common.gross : L.m.common.net;
+  const privacy = PRIVACY_REPORTING[L.lang];
   const regular = values['year1_regular'];
   const regularMonth = values['year1_regular_month'];
   const raw: Array<[string, number | null]> = [
@@ -277,11 +278,17 @@ export default function RowDetail({
         <a href={reportUrl(row, name)} rel="noopener noreferrer">
           {t.report}
         </a>{' '}
-        {REPORT_VIA === 'github'
-          ? `${t.reportGithub(t.noGithubHint(REPORT_EMAIL))} ${t.reportPrivacy}`
-          : t.reportMail(REPORT_EMAIL)}{' '}
-        {/* the privacy policy's section on reports (owner decision 7.2 and 8.2) */}
-        <a href={PRIVACY_REPORTING[L.lang].path}>{PRIVACY_REPORTING[L.lang].text}</a>
+        {REPORT_VIA === 'github' ? (
+          <>
+            {`${t.reportGithub(t.noGithubHint(REPORT_EMAIL))} ${t.reportPrivacy} ${privacy.lead}`}
+            {/* right after the public-issue note: the privacy policy's section on reports
+                (owner decision 7.2 and 8.2) */}
+            <a href={privacy.path}>{privacy.text}</a>
+            {privacy.end}
+          </>
+        ) : (
+          t.reportMail(REPORT_EMAIL)
+        )}
       </p>
     </div>
   );

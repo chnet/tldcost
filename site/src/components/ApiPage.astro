@@ -29,6 +29,8 @@ interface Props {
 }
 const { lang } = Astro.props;
 const L = LOCALES[lang];
+// right after the public-issue note: the privacy policy's section on reports (owner decision 7.2 and 8.2)
+const privacy = PRIVACY_REPORTING[lang];
 const t = L.s.pages.api;
 
 const data = siteData();
@@ -121,10 +123,14 @@ const licensePage = lang === 'en' ? '/en/lizenz/' : '/lizenz/';
       <li>
         <Fragment set:html={t.rules.report(attr(correctionUrl()))} />
         {
-          REPORT_VIA === 'github' &&
-            ` ${L.m.detail.reportPrivacy} ${L.m.detail.noGithubHint(REPORT_EMAIL)}`
-        }{' '}
-        <a href={PRIVACY_REPORTING[lang].path}>{PRIVACY_REPORTING[lang].text}</a>
+          REPORT_VIA === 'github' && (
+            <>
+              {` ${L.m.detail.reportPrivacy} ${L.m.detail.noGithubHint(REPORT_EMAIL)} ${privacy.lead}`}
+              <a href={privacy.path}>{privacy.text}</a>
+              {privacy.end}
+            </>
+          )
+        }
       </li>
     </ul>
 

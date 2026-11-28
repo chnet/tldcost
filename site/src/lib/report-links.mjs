@@ -62,25 +62,19 @@ export function reportLinksFor(via, repoPublic = REPO_PUBLIC) {
       if (!target) return;
       const lang = new URLSearchParams(query).get('lang') === 'en' ? 'en' : 'de';
       ctx.setField(node, 'url', target());
-      // the privacy policy's section on reports, in both routes (owner decision 7.2 and 8.2)
-      const privacy = PRIVACY_REPORTING[lang];
-      const privacyLink = {
-        type: 'link',
-        url: privacy.path,
-        children: [{ type: 'text', value: privacy.text }],
-      };
       if (via === 'github') {
         const notes = REPORT_NOTES[lang];
+        // right after the public-issue note: the privacy policy's section on reports (owner
+        // decision 7.2 and 8.2), lead + link + end
+        const privacy = PRIVACY_REPORTING[lang];
         ctx.insertAfter(node, [
-          { type: 'text', value: ` (${notes.privacy} ${notes.noGithub} ` },
-          privacyLink,
-          { type: 'text', value: ')' },
-        ]);
-      } else {
-        ctx.insertAfter(node, [
-          { type: 'text', value: ' (' },
-          privacyLink,
-          { type: 'text', value: ')' },
+          { type: 'text', value: ` (${notes.privacy} ${notes.noGithub} ${privacy.lead}` },
+          {
+            type: 'link',
+            url: privacy.path,
+            children: [{ type: 'text', value: privacy.text }],
+          },
+          { type: 'text', value: `${privacy.end})` },
         ]);
       }
     },

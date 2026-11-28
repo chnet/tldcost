@@ -59,17 +59,25 @@ export const REPORT_NOTES = {
 };
 
 /**
- * Section 7 of the privacy policy („Fehler melden“ / „Reporting errors“), linked next to every
- * report link of the site and in the issue forms (owner decision 7.2 and 8.2, „Link ergänzen“).
+ * Section 7 of the privacy policy („Fehler melden“ / „Reporting errors“), linked right after the
+ * public-issue note of every GitHub report link and in the issue forms (owner decision 7.2 and
+ * 8.2, „Link ergänzen“). Rendered as `lead`, then `text` as the link to `path`, then `end`.
  * `path` is the page with the heading id the build gives section 7; tests check that the id exists
- * in the built page and that the issue forms link the same URL on the site origin. `text` is a
- * placeholder until the approved wording; only that wording replaces it.
+ * in the built page and that the issue forms link the same URL on the site origin. lead, text and
+ * end are placeholders until the approved wording; only those strings change then.
  */
 export const PRIVACY_REPORTING = {
-  de: { path: '/datenschutz/#7-fehler-melden', text: 'PLATZHALTER: Datenschutz, Abschnitt 7' },
+  de: {
+    path: '/datenschutz/#7-fehler-melden',
+    lead: 'PLATZHALTER: ',
+    text: 'PLATZHALTER: Datenschutz, Abschnitt 7',
+    end: '',
+  },
   en: {
     path: '/en/datenschutz/#7-reporting-errors',
+    lead: 'PLACEHOLDER: ',
     text: 'PLACEHOLDER: privacy policy, section 7',
+    end: '',
   },
 };
 

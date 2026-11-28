@@ -19,9 +19,8 @@ const privacy = PRIVACY_REPORTING[Astro.props.lang];
   {
     REPORT_VIA === 'github' && (
       <span class="muted">
-        {L.m.detail.reportPrivacy} {L.m.detail.noGithubHint(REPORT_EMAIL)}
+        {L.m.detail.reportPrivacy} {L.m.detail.noGithubHint(REPORT_EMAIL)} {privacy.lead}<a href={privacy.path}>{privacy.text}</a>{privacy.end}
       </span>
     )
   }
-  {' '}<a href={privacy.path}>{privacy.text}</a>
 </p>

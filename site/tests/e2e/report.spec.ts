@@ -134,9 +134,13 @@ test('text pages show the public-repo wording, not the private one', async ({ pa
   }
 });
 
-// Owner decision 7.2 and 8.2 („Link ergänzen“): next to every report link, a link to section 7 of
-// the privacy policy in the page language (PRIVACY_REPORTING; link text a placeholder until the
-// approved wording).
+// Owner decision 7.2 and 8.2 („Link ergänzen“): right after the public-issue note of every report
+// link, lead + a link to section 7 of the privacy policy + end, in the page language
+// (PRIVACY_REPORTING; placeholders until the approved wording).
+const sentence = (lang: 'de' | 'en') => {
+  const { lead, text, end } = PRIVACY_REPORTING[lang];
+  return `${lead}${text}${end}`;
+};
 const privacyLinks = (page: Page, scope: string, lang: 'de' | 'en') =>
   page.locator(`${scope} a[href="${PRIVACY_REPORTING[lang].path}"]`, {
     hasText: PRIVACY_REPORTING[lang].text,
@@ -157,6 +161,9 @@ for (const [path, lang, scope] of [
     const reports = await page.locator(`${scope} ${ISSUE_LINKS}`).count();
     expect(reports).toBeGreaterThan(0);
     await expect(privacyLinks(page, scope, lang)).toHaveCount(reports);
+    await expect(page.locator(scope).first()).toContainText(
+      `${REPORT_NOTES[lang].noGithub} ${sentence(lang)}`,
+    );
   });
 }
 
@@ -170,6 +177,7 @@ for (const [path, lang] of [
     const source = page.locator('tr.tc-detail-row .tc-source');
     await expect(source.locator(ISSUE_LINKS)).toHaveCount(1);
     await expect(privacyLinks(page, 'tr.tc-detail-row .tc-source', lang)).toHaveCount(1);
+    await expect(source).toContainText(`${REPORT_NOTES[lang].privacy} ${sentence(lang)}`);
   });
 }
 

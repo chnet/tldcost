@@ -16,7 +16,7 @@ import {
   validateOffer,
   writeOffer,
 } from './manual-offer.mjs';
-import { assertBuilt, makeData, manualOffer } from './test-fixtures.mjs';
+import { assertBuilt, makeData, manualOffer, operatorOffer } from './test-fixtures.mjs';
 
 assertBuilt();
 
@@ -108,6 +108,16 @@ describe('sourceUrlFindings', () => {
     assert.match(sourceUrlFindings('https://www.hosteurope.de/warenkorb', he).join(), /login/);
     assert.match(sourceUrlFindings('https://u:p@www.hosteurope.de/p', he).join(), /credentials/);
     assert.match(sourceUrlFindings('not a url', he)[0], /not a URL/);
+  });
+  it('refuses personal data in the path or the query values', () => {
+    const cf = { hosts: ['www.cloudflare.com'], query: ['q'] };
+    const probe = 'https://www.cloudflare.com/domains/search?q=jane@example.com';
+    assert.match(sourceUrlFindings(probe, cf).join(), /personal data \(path or query\)/);
+    const encoded = 'https://www.cloudflare.com/domains/search?q=jane%40example.com';
+    assert.match(sourceUrlFindings(encoded, cf).join(), /personal data/);
+    const path = 'https://www.hosteurope.de/kundennummer/123/';
+    assert.match(sourceUrlFindings(path, he).join(), /personal data/);
+    assert.deepEqual(sourceUrlFindings('https://www.cloudflare.com/domains/search?q=abc', cf), []);
   });
   it('allows only the listed query keys (default none)', () => {
     assert.match(sourceUrlFindings(`${URL_HE}?ref=x`, he).join(), /query parameter "ref"/);
@@ -301,6 +311,44 @@ describe('buildManualOffer', () => {
       assert.equal(stored.price.renewal, 119);
       const { findings } = await validateOffer(r.offer, { dataDir: own.dataDir });
       assert.deepEqual(findings, []);
+    } finally {
+      own.cleanup();
+    }
+  });
+});
+
+describe('operator adapter guard', () => {
+  const r53 = (tld) => ({
+    provider: 'aws-route53',
+    tld,
+    source_url:
+      'https://d32ze2gidvkk54.cloudfront.net/Amazon_Route_53_Domain_Registration_Pricing_20140731.pdf',
+    fetched_at: '2026-11-28T08:15:00Z',
+    quote: `.${tld} Registration 15.00 Renewal 15.00 Transfer 15.00 (USD)`,
+    currency: 'USD',
+    vat_included: false,
+    unit: 'year',
+    register: '15.00',
+    renew: '15.00',
+    transfer: '15.00',
+    setup: null,
+  });
+  it('refuses a manual entry where the project adapter maintains the offer', async () => {
+    const own = await makeData({
+      providers: ['aws-route53'],
+      offers: [operatorOffer('com', 'api'), operatorOffer('net', 'manual')],
+    });
+    try {
+      const opts = { now: NOW, dataDir: own.dataDir };
+      const api = await buildManualOffer(r53('com'), opts);
+      assert.equal(api.ok, false);
+      assert.match(
+        api.errors[0],
+        /aws-route53\/com: operator adapter maintains this offer \(method api\); a manual entry would be overwritten in the next run/,
+      );
+      // a still hand-entered offer of the same provider passes the guard
+      const manual = await buildManualOffer(r53('net'), opts);
+      assert.equal(manual.ok, true, JSON.stringify(manual.errors));
     } finally {
       own.cleanup();
     }

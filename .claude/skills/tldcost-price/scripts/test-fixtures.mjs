@@ -103,3 +103,31 @@ export const scrapedOffer = (renewal) => ({
   },
   provider_verified: false,
 });
+
+/** An offer of a manual provider with an operator adapter (test values, not live data). */
+export const operatorOffer = (tld, method) => ({
+  schema_version: 2,
+  provider: 'aws-route53',
+  tld,
+  currency: 'USD',
+  vat_included: false,
+  price: {
+    unit: 'year',
+    setup: 0,
+    year1: 1500,
+    year1_regular: 1500,
+    renewal: 1500,
+    transfer_in: 1500,
+    transfer_out: null,
+    icann_fee_included: null,
+  },
+  promo: null,
+  evidence: {
+    source_url:
+      'https://d32ze2gidvkk54.cloudfront.net/Amazon_Route_53_Domain_Registration_Pricing_20140731.pdf',
+    fetched_at: '2026-11-15T09:00:00Z',
+    method,
+    confidence: method === 'manual' ? 'medium' : 'high',
+  },
+  provider_verified: false,
+});

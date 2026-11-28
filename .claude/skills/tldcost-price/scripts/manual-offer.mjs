@@ -26,6 +26,7 @@ import {
   providerClass,
   readJson,
   repoModule,
+  loadClasses,
   sourceRule,
 } from './lib.mjs';
 
@@ -97,6 +98,18 @@ export function sourceUrlFindings(url, rule) {
   if (COUPON_QUERY.test(u.search))
     out.push('source_url carries a coupon parameter: coupons are never recorded');
   if (u.username || u.password) out.push('source_url must not contain credentials');
+  // path and query values go into a public file: no personal data there either
+  const decode = (t) => {
+    try {
+      return decodeURIComponent(t);
+    } catch {
+      return t;
+    }
+  };
+  const parts = [decode(u.pathname), ...[...u.searchParams].flat()];
+  if (parts.some((t) => personalData(t))) {
+    out.push('source_url looks like it contains personal data (path or query)');
+  }
   return out;
 }
 
@@ -269,6 +282,19 @@ export async function buildManualOffer(
     warnings.push(
       `no stored offer ${provider}/${tld}: a new TLD needs a maintainer check of the provider page`,
     );
+  }
+  // a project adapter (operator_adapter) keeps this offer: a hand entry would be overwritten
+  if (
+    existing &&
+    existing.evidence?.method !== 'manual' &&
+    loadClasses().operator_adapter.includes(provider)
+  ) {
+    return {
+      ok: false,
+      errors: [
+        `${provider}/${tld}: operator adapter maintains this offer (method ${existing.evidence?.method}); a manual entry would be overwritten in the next run`,
+      ],
+    };
   }
   for (const f of kept) {
     if (existing && existing.price[f] !== undefined) {

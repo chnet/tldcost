@@ -64,20 +64,20 @@ export const REPORT_NOTES = {
  * 8.2, „Link ergänzen“). Rendered as `lead`, then `text` as the link to `path`, then `end`.
  * `path` is the page with the heading id the build gives section 7; tests check that the id exists
  * in the built page and that the issue forms link the same URL on the site origin. lead, text and
- * end are placeholders until the approved wording; only those strings change then.
+ * end are the wording the operator approved (#27).
  */
 export const PRIVACY_REPORTING = {
   de: {
     path: '/datenschutz/#7-fehler-melden',
-    lead: 'PLATZHALTER: ',
-    text: 'PLATZHALTER: Datenschutz, Abschnitt 7',
-    end: '',
+    lead: 'Mehr dazu: ',
+    text: 'Datenschutzerklärung, Abschnitt 7',
+    end: '.',
   },
   en: {
     path: '/en/datenschutz/#7-reporting-errors',
-    lead: 'PLACEHOLDER: ',
-    text: 'PLACEHOLDER: privacy policy, section 7',
-    end: '',
+    lead: 'More: ',
+    text: 'privacy policy, section 7',
+    end: '.',
   },
 };
 

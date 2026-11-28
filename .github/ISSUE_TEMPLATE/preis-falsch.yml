@@ -32,11 +32,11 @@ body:
       value: |
         > **Issues sind öffentlich.** Bitte keine personenbezogenen Daten eintragen (Name, Adresse, Kundennummer,
         > Rechnungen, Screenshots mit persönlichen Daten). Ohne GitHub-Konto: E-Mail an hello@chnet.solutions.
-        > PLATZHALTER: [PLATZHALTER: Datenschutz, Abschnitt 7](https://tldcost.io/datenschutz/#7-fehler-melden)
+        > Mehr dazu: [Datenschutzerklärung, Abschnitt 7](https://tldcost.io/datenschutz/#7-fehler-melden).
         >
         > **Issues are public.** Please do not enter personal data (name, address, customer number, invoices,
         > screenshots with personal data). Without a GitHub account: email hello@chnet.solutions.
-        > PLACEHOLDER: [PLACEHOLDER: privacy policy, section 7](https://tldcost.io/en/datenschutz/#7-reporting-errors)
+        > More: [privacy policy, section 7](https://tldcost.io/en/datenschutz/#7-reporting-errors).
 
   - type: markdown
     attributes:

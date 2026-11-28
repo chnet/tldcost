@@ -30,7 +30,7 @@ Closes #
 
 ## Contributor statement (required for changes in `data/`)
 
-- [ ] PLACEHOLDER (wording pending owner approval): contributor statement, facts only, published under CC BY 4.0
+- [ ] I contribute facts only (prices, contract terms and their public source). I agree that my contribution is published under CC BY 4.0 as part of the tldcost data.
 
 ## Connection to the provider (required for changes in `data/`)
 

@@ -70,7 +70,9 @@ function setup(tlds = ['com', 'net']) {
   writeFileSync(join(bin, 'curl'), STUB);
   chmodSync(join(bin, 'curl'), 0o755);
   for (const cmd of WRAPPED) {
-    const wrapper = `#!/usr/bin/env bash\nprintf '%s %s\\n' ${cmd} "$*" >> "$STUB_LOG/argv"\nexec ${REAL[cmd]} "$@"\n`;
+    // GREP_RC set: the grep wrapper answers with that exit code instead of running grep
+    const force = cmd === 'grep' ? 'if [ -n "${GREP_RC:-}" ]; then exit "$GREP_RC"; fi\n' : '';
+    const wrapper = `#!/usr/bin/env bash\nprintf '%s %s\\n' ${cmd} "$*" >> "$STUB_LOG/argv"\n${force}exec ${REAL[cmd]} "$@"\n`;
     writeFileSync(join(bin, cmd), wrapper);
     chmodSync(join(bin, cmd), 0o755);
   }
@@ -160,7 +162,7 @@ test('a response that contains a secret: nothing written, nothing printed', () =
   const s = setup(['com']);
   const r = runScript(s, { mode: 'leak' });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /contains a Cloudflare secret: nothing written/);
+  assert.match(r.stderr, /leak check: .* \(rc 0\): nothing written/);
   assert.equal(existsSync(s.out), false);
   assert.equal(leaks(r.output), false);
 });
@@ -206,4 +208,21 @@ test('skips .ai (the adapter does not use it): no request for it', () => {
     ['com'],
   );
   assert.doesNotMatch(read(join(s.log, 'argv')), /\.ai"/);
+});
+
+test('the leak check fails closed: only grep exit 1 (no match) lets the file through', () => {
+  for (const [rc, written] of [
+    ['2', false],
+    ['0', false],
+    ['1', true],
+  ]) {
+    const s = setup(['com']);
+    const r = runScript(s, { env: { GREP_RC: rc } });
+    assert.equal(existsSync(s.out), written, `grep rc ${rc}`);
+    assert.equal(r.status === 0, written, `grep rc ${rc}: exit ${r.status}`);
+    if (!written)
+      assert.match(r.stderr, new RegExp(`leak check: .* \\(rc ${rc}\\): nothing written`));
+    assert.equal(leaks(r.output), false);
+    assert.equal(/checks written/.test(r.stdout), written);
+  }
 });

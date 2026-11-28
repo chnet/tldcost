@@ -17,7 +17,8 @@
 # Output (JSON): {"schema_version": 1, "checks": [{tld, name, fetched_at, status, body_base64}]}.
 # status 0 = the request failed (no response). The raw body is kept as base64, so the scraper can
 # hash the exact bytes (evidence_hash). Before the file is written, every response is checked for
-# the token and the account ID: on a hit nothing is written and the script fails. Messages never
+# the token and the account ID: on a hit, or when the check itself fails, nothing is written and the
+# script fails. Messages never
 # contain either value. Needs bash, curl, jq, openssl and base64 (all on the GitHub runner).
 set -euo pipefail
 
@@ -83,10 +84,13 @@ for tld in "${tlds[@]}"; do
 done
 
 # Leak check before anything leaves this script: neither value may appear in a response. The values
-# reach grep as a pattern file (printf is a builtin), not as arguments.
-if grep -rqF -f <(printf '%s\n' "$token" "$account") "$work"; then
-  fail "a response contains a Cloudflare secret: nothing written"
-fi
+# reach grep as a pattern file (printf is a builtin), not as arguments. Fail closed: only exit 1
+# (no match) lets the file through; a match (0) or an error of grep (2) writes nothing.
+set +e
+grep -rqF -f <(printf '%s\n' "$token" "$account") "$work"
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "leak check: a response contains a Cloudflare secret or grep failed (rc $rc): nothing written"
 
 jq -s '{schema_version: 1, checks: .}' "$entries" > "$work/out.json"
 mv "$work/out.json" "$out"

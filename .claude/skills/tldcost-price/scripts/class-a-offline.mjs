@@ -18,11 +18,16 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { REPO_ROOT, csvOnlyRule, providerClass, readJson, repoModule } from './lib.mjs';
 
+/** Version of the skill, in its User-Agent. */
+export const SKILL_VERSION = '0.1.0';
+
 /**
- * Proposed product token for runs by skill users, pending an owner decision; the project's own
- * runs use tldcost-bot.
+ * User-Agent for runs by skill users (owner decision 2026-11-28): its own product token
+ * `tldcost-skill`, marked as a user run, never `tldcost-bot` (the project's own runs). The repository
+ * client accepts only "name/version (+https://project-url)", so the mark `user-run` is part of the
+ * project link. The skill sends no live request today; only the offline run uses it.
  */
-export const SKILL_USER_AGENT = 'tldcost-skill/0.1.0 (+https://tldcost.io/methodik/)';
+export const SKILL_USER_AGENT = `tldcost-skill/${SKILL_VERSION} (+https://tldcost.io/methodik/#user-run)`;
 
 /** fetch stand-in that serves only the routes; it never reaches the network. */
 export function offlineFetch(routes, root = REPO_ROOT) {

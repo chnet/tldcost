@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { SKILL_DIR, readJson } from './lib.mjs';
+import { SKILL_DIR, readJson, repoModule } from './lib.mjs';
 import { SKILL_USER_AGENT, offlineFetch, runOffline } from './class-a-offline.mjs';
 import { assertBuilt, makeData, scrapedOffer } from './test-fixtures.mjs';
 
@@ -60,10 +60,15 @@ describe('runOffline', () => {
         ['io:added', 'ch:added'],
       );
     });
-    assert.match(
-      SKILL_USER_AGENT,
-      /^tldcost-skill\/\d+\.\d+\.\d+ \(\+https:\/\/tldcost\.io\/methodik\/\)$/,
-    );
+  });
+
+  it('sends its own user-run User-Agent, never tldcost-bot, in the form the client accepts', async () => {
+    const { assertUserAgent, productToken } = await repoModule('scraper/dist/http.js');
+    assert.equal(SKILL_USER_AGENT, 'tldcost-skill/0.1.0 (+https://tldcost.io/methodik/#user-run)');
+    assert.doesNotThrow(() => assertUserAgent(SKILL_USER_AGENT));
+    assert.equal(productToken(SKILL_USER_AGENT), 'tldcost-skill');
+    assert.ok(!SKILL_USER_AGENT.includes('tldcost-bot'));
+    assert.match(SKILL_USER_AGENT, /user-run/);
   });
 
   it('reports a gate violation with the scraper rule when the stored price differs by more than 30 %', async () => {

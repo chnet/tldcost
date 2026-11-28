@@ -2,10 +2,10 @@
 // between classes only by a reviewed change of classes.json, this test and
 // docs/research/providers.md together. Needs the build ("npm run validate" first).
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { REPO_ROOT, loadClasses, readJson, repoModule, sourceRule } from './lib.mjs';
+import { REPO_ROOT, SKILL_DIR, loadClasses, readJson, repoModule, sourceRule } from './lib.mjs';
 import { sourceUrlFindings } from './manual-offer.mjs';
 import { assertBuilt } from './test-fixtures.mjs';
 
@@ -124,6 +124,33 @@ describe('classes.json', () => {
         const url = readJson(join(dir, f)).evidence.source_url;
         assert.deepEqual(sourceUrlFindings(url, rule), [], `${id}/${f}: ${url}`);
       }
+    }
+  });
+});
+
+describe('same rules for every provider (owner decision 2026-11-28)', () => {
+  const scripts = readdirSync(join(SKILL_DIR, 'scripts')).filter(
+    (f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'test-fixtures.mjs',
+  );
+
+  it("has no code path for the operator's own offer (chnet.domains)", () => {
+    assert.ok(classes.automatic.includes('chnet-domains'));
+    for (const f of scripts) {
+      const text = readFileSync(join(SKILL_DIR, 'scripts', f), 'utf8');
+      assert.ok(!/chnet[-.]domains/.test(text), `${f} names the operator's own offer`);
+    }
+  });
+
+  it('never describes tldcost as non-commercial', () => {
+    const files = [
+      ...scripts.map((f) => join(SKILL_DIR, 'scripts', f)),
+      join(SKILL_DIR, 'SKILL.md'),
+      join(SKILL_DIR, 'README.md'),
+      join(REPO_ROOT, '.github', 'ISSUE_TEMPLATE', 'preis-falsch.yml'),
+      join(REPO_ROOT, '.github', 'PULL_REQUEST_TEMPLATE.md'),
+    ];
+    for (const f of files) {
+      assert.ok(!/non-?commercial|nicht[- ]?kommerziell/i.test(readFileSync(f, 'utf8')), f);
     }
   });
 });

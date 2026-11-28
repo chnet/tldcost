@@ -19,6 +19,13 @@ TODO(unverified-4): the Agent Skills overview of the Claude API was not read; AP
 
 tldcost compares domain prices with a public source for every number. This skill helps a person bring a register, renew or transfer price for one TLD at one registrar into the tldcost data, in the exact format of `schema/offer.schema.json`, and hand it back through the normal contribution route (`.github/CONTRIBUTING.md`).
 
+## Usage notice
+
+Tell the person before the first step:
+- Follow the provider's robots.txt and terms. Read only public price pages in a normal browser.
+- You run this skill under your own responsibility.
+- The skill enforces its hard rules below: it makes no request to registrar pages, needs no login and submits nothing.
+
 ## Hard rules (never break them)
 
 1. **No automated access to registrar pages from this skill.** Do not fetch a registrar page with a web tool, a script or a browser. Do not open, read, click or screenshot a page through browser control or computer use, not even the user's own browser. The person reads the page themselves and pastes the text.
@@ -27,18 +34,18 @@ tldcost compares domain prices with a public source for every number. This skill
 4. **The class decides the route.** Look the provider up in `classes.json` (below). Never move a provider to another class; that is a reviewed repository change.
 5. **This skill never submits anything.** It does not open issues or pull requests and makes no call to GitHub. The person submits the text or the diff.
 6. **Never set `provider_verified`.** Maintainers set it.
-7. **Same rules for every provider**, including the portal operator's own offer.
+7. **Same rules for every provider**, including the portal operator's own offer (chnet.domains): the same classes, the same 30 % gate, the same validate-data check and the same output for the pull request or issue. The skill has no code path for a single provider; the INWX CSV route follows from its class entry in `classes.json`.
 8. **Never run the INWX adapter**, not with `class-a-offline.mjs` and not with `npm run scrape` (also not `--dry-run`). For INWX the skill compares only the official CSV download (renewal, transfer); first-year prices and promos go through the manual route.
 
 ## Classes (`classes.json`)
 
 | Class | Meaning | What to do |
 |---|---|---|
-| `manual` | The registrar's page may not be read automatically (JavaScript app, bot protection, terms, no public price list). The source must be one of the hosts listed for the provider under `sources`. | Ask the person to read the page and paste the text. Run `manual-offer.mjs`. |
+| `manual` | The registrar's page may not be read automatically (JavaScript app, bot protection, terms, no public price list). The source must be one of the hosts listed for the provider under `sources`. | Ask the person to read the page in a normal browser and paste the text. Run `manual-offer.mjs`. A hand-read price is allowed with a verbatim quote, the URL and the date; a maintainer reviews it before it is published. **Amazon Route 53:** only single price facts with a link to the source: the quote holds only the TLD and its amounts, no other AWS text or layout. |
 | `automatic` | A scraper adapter reads the public price source in the weekly update. | Do not enter prices by hand. To show what the adapter reads from saved pages, run `class-a-offline.mjs` (no network). |
-| `automatic_maintainer_only` | Adapter exists, the terms check is still open. | Same as `automatic`, for maintainers only. Exception: providers under `csv_only` (INWX), see below. |
+| `automatic_maintainer_only` | Adapter exists, the terms check for automated access is still open (INWX, netcup, Porkbun). | Same as `automatic`, for maintainers only, until maintainers have recorded the terms check in `docs/research/providers.md`. Not offered to other users. Exception: providers under `csv_only` (INWX), see below. |
 | `csv_only` (INWX) | The skill never runs this adapter: it reads an undocumented JSON endpoint first. | Maintainers only. Compare the official CSV with `inwx-csv.mjs` (renewal and transfer only); enter first-year prices and promos with `manual-offer.mjs`. |
-| `operator_adapter` (subset of `manual`) | The project has or plans its own adapter that needs the project's credentials or covers only the project's own requests. | Same as `manual`: skill users never run that adapter. |
+| `operator_adapter` (subset of `manual`) | The project has or plans its own adapter that needs the project's credentials or covers only the project's own requests. | Same as `manual`: skill users never run that adapter. IONOS stays manual for the skill: the owner accepted the IONOS terms risk for the project's own adapter only. |
 | not listed | Excluded provider (`collection.status` in `data/providers/<id>.json`) or unknown registrar. | Stop. Explain that a new provider needs research and a maintainer decision first. |
 
 ## Class `manual`: step by step
@@ -83,6 +90,15 @@ tldcost compares domain prices with a public source for every number. This skill
    - with a fork and a checkout: `--write` writes `data/offers/<provider>/<tld>.json` and the price history; it refuses when there are findings, and needs `--human-checked` when there are gate hits. Then the person opens a pull request with the `--format pr` table and ticks the connection box if they work for the provider;
    - without a checkout: the person submits the `--format issue` text through the "Price or detail wrong" form (one issue per field). The skill does not submit it.
 
+   Both routes ask the person to confirm the contributor statement (facts only, published under CC BY 4.0 like the rest of `data/`).
+
+## After submission: maintainer review
+
+Tell the person that nothing they submit is published unchecked (owner decision 2026-11-28):
+- A maintainer reviews every record from outside the project, not only changes above 30 %.
+- Prices of the classes `automatic` and `automatic_maintainer_only` are fetched again by the project's own weekly run before they are published.
+- A hand-read price (class `manual`, and first-year prices and promos of INWX) is checked against its verbatim quote, its URL and its date.
+
 ## INWX: official CSV only (maintainers)
 
 INWX stays maintainer-only (the terms check for automated access is still open). The skill never runs the INWX adapter. For INWX the skill compares only the official CSV download (renewal, transfer); first-year prices and promos go through the manual route (`classes.json`, `csv_only`):
@@ -106,7 +122,9 @@ node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato 
   --routes .claude/skills/tldcost-price/examples/strato-routes.json
 ```
 
-This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. The User-Agent for skill users is proposed as `tldcost-skill/<version> (+https://tldcost.io/methodik/)`, pending an owner decision. Live collection stays with the weekly update of the repository.
+This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository.
+
+**User-Agent for runs by skill users** (owner decision 2026-11-28): its own product token `tldcost-skill`, marked `user-run`, never `tldcost-bot`, which stays for the project's own runs (`SKILL_USER_AGENT` in `scripts/class-a-offline.mjs`). The skill makes no live request today, so the token is only defined, not sent to any provider.
 
 ## Installing (Claude Code)
 

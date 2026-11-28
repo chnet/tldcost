@@ -154,7 +154,7 @@ describe('report-links (docs/pages)', () => {
     expect(run('mail', 'tldcost:report/preis').url).toBe(correctionUrl(null, 'mail'));
   });
 
-  it('github: issue forms, the public-issue note, the e-mail route, then lead + privacy link + end', () => {
+  it('github: issue forms, the public-issue note, lead + privacy link + end, then the e-mail route', () => {
     for (const [url, lang, form] of [
       ['tldcost:report/preis', 'de', correctionUrl(null, 'github')],
       ['tldcost:report/anbieter?lang=en', 'en', suggestProviderUrl('github')],
@@ -164,9 +164,9 @@ describe('report-links (docs/pages)', () => {
       expect(run('github', url)).toMatchObject({
         url: form,
         after: [
-          { type: 'text', value: ` (${notes.privacy} ${notes.noGithub} ${lead}` },
+          { type: 'text', value: ` (${notes.privacy} ${lead}` },
           privacyNode(lang),
-          { type: 'text', value: `${end})` },
+          { type: 'text', value: `${end} ${notes.noGithub})` },
         ],
       });
     }

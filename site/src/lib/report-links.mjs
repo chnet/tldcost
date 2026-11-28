@@ -68,13 +68,13 @@ export function reportLinksFor(via, repoPublic = REPO_PUBLIC) {
         // decision 7.2 and 8.2), lead + link + end
         const privacy = PRIVACY_REPORTING[lang];
         ctx.insertAfter(node, [
-          { type: 'text', value: ` (${notes.privacy} ${notes.noGithub} ${privacy.lead}` },
+          { type: 'text', value: ` (${notes.privacy} ${privacy.lead}` },
           {
             type: 'link',
             url: privacy.path,
             children: [{ type: 'text', value: privacy.text }],
           },
-          { type: 'text', value: `${privacy.end})` },
+          { type: 'text', value: `${privacy.end} ${notes.noGithub})` },
         ]);
       }
     },

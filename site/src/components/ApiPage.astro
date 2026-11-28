@@ -125,9 +125,9 @@ const licensePage = lang === 'en' ? '/en/lizenz/' : '/lizenz/';
         {
           REPORT_VIA === 'github' && (
             <>
-              {` ${L.m.detail.reportPrivacy} ${L.m.detail.noGithubHint(REPORT_EMAIL)} ${privacy.lead}`}
+              {` ${L.m.detail.reportPrivacy} ${privacy.lead}`}
               <a href={privacy.path}>{privacy.text}</a>
-              {privacy.end}
+              {`${privacy.end} ${L.m.detail.noGithubHint(REPORT_EMAIL)}`}
             </>
           )
         }

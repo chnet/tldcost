@@ -162,7 +162,7 @@ for (const [path, lang, scope] of [
     expect(reports).toBeGreaterThan(0);
     await expect(privacyLinks(page, scope, lang)).toHaveCount(reports);
     await expect(page.locator(scope).first()).toContainText(
-      `${REPORT_NOTES[lang].noGithub} ${sentence(lang)}`,
+      `${REPORT_NOTES[lang].privacy} ${sentence(lang)} ${REPORT_NOTES[lang].noGithub}`,
     );
   });
 }

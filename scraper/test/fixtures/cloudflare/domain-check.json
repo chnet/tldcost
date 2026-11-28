@@ -1,19 +1,19 @@
 {
-  "success": true,
-  "errors": [],
-  "messages": [],
-  "result": {
-    "domains": [
-      {
-        "name": "tldcost-check-000000000000.com",
-        "registrable": true,
-        "tier": "standard",
-        "pricing": {
-          "currency": "USD",
-          "registration_cost": "11.17",
-          "renewal_cost": "11.17"
-        }
-      }
-    ]
-  }
+    "result": {
+        "domains": [
+            {
+                "name": "tldcost-check-000000000000.com",
+                "registrable": true,
+                "tier": "standard",
+                "pricing": {
+                    "currency": "USD",
+                    "registration_cost": "11.17",
+                    "renewal_cost": "11.17"
+                }
+            }
+        ]
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
 }

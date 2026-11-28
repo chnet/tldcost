@@ -1,37 +1,34 @@
 // Cloudflare Registrar: prices from the Registrar API "domain-check" (owner decision and token test,
-// 2026-11-28). The API has no TLD price list: it prices single domain names. Per stored TLD
-// the adapter checks one random name that is very likely free (POST, read-only: "It is a read-only
-// operation — it does not create, modify, or reserve any domains"). The token has only the
-// permission "Registrar Domains: Read" and belongs to an account used for price checks only.
+// 2026-11-28). The API has no TLD price list: it prices single domain names. This adapter makes no
+// request and never sees a secret. A separate job of the data workflow (cloudflare-fetch, without
+// npm and third-party code) runs scripts/cloudflare-fetch.sh with the token and account ID: one
+// domain-check per stored offer for a random name that is very likely free. It hands the raw
+// responses over as a file: CLOUDFLARE_CHECKS_FILE.
 //
-// Token and account ID come from the environment only (CLOUDFLARE_REGISTRAR_TOKEN,
-// CLOUDFLARE_REGISTRAR_ACCOUNT_ID, GitHub secrets of the scheduled run on main). Neither is ever
-// written to an offer, the log, the report or an error message: the account ID is part of the API
-// path, so every message from this adapter goes through redact(). Without both variables (local
-// runs, pull requests, a missing secret) the adapter makes no request and fails closed: every
-// stored TLD is reported as failed, nothing is written, the other providers run on.
+// Without that file (local runs, pull requests, the job skipped or failed) the adapter fails
+// closed: every stored TLD is reported as failed, nothing is written, the other providers run on.
+// A file that exists but is not valid throws, so the provider is reported as failed.
 //
-// Fail closed per TLD: success false, registrable false, a tier other than "standard", a premium
-// flag, no pricing, a currency other than USD or an amount that is not a plain decimal: that TLD is
-// reported as failed and its stored offer is not touched.
+// Fail closed per TLD as well: no result for the TLD, an HTTP status other than 2xx, success false,
+// registrable false, a tier other than "standard", no pricing, a currency other than USD, or an
+// amount that is not a plain decimal string ("The API returns all per-year prices as strings to
+// preserve decimal precision"). That TLD is reported as failed and its stored offer is not touched.
 //
 // Prices are USD as quoted (like Porkbun and Dynadot); the site converts them at the ECB rate.
-// Cloudflare makes no VAT statement in the API: vat_included null. The API gives no transfer price,
-// so the stored transfer_in stays.
-import { randomBytes } from 'node:crypto';
+// Cloudflare makes no VAT statement in the API: vat_included null. The API has no transfer price:
+// transfer_in is never written, the stored value stays.
+import { readFileSync } from 'node:fs';
 import { evidenceHash } from '../evidence.js';
 import { toCents } from '../money.js';
-import { isoSeconds } from '../tlds.js';
 import { newResult, type Adapter, type AdapterContext, type AdapterResult } from '../types.js';
 
-export const CLOUDFLARE_TOKEN_ENV = 'CLOUDFLARE_REGISTRAR_TOKEN';
-export const CLOUDFLARE_ACCOUNT_ENV = 'CLOUDFLARE_REGISTRAR_ACCOUNT_ID';
-export const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
+export const CLOUDFLARE_CHECKS_ENV = 'CLOUDFLARE_CHECKS_FILE';
 /**
  * The endpoint as written to evidence.source_endpoint: the real path contains the account ID,
  * which is never written. ":account_id" stands for it.
  */
-export const CLOUDFLARE_ENDPOINT = `${CLOUDFLARE_API}/accounts/:account_id/registrar/domain-check`;
+export const CLOUDFLARE_ENDPOINT =
+  'https://api.cloudflare.com/client/v4/accounts/:account_id/registrar/domain-check';
 /** Public API reference of domain-check: the human-readable description of the source. */
 export const CLOUDFLARE_SOURCE_URL =
   'https://developers.cloudflare.com/api/resources/registrar/methods/check/';
@@ -56,53 +53,68 @@ export const STORED_TLDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * .ai has a 2-year minimum registration (entered by hand with a quote, chnet/tldcost#28). Whether
- * domain-check prices one year or the minimum term is not verified: skipped, the file stays.
+ * .ai has a 2-year minimum registration (entered by hand with a quote, chnet/tldcost#28). The API
+ * gives per-year prices without the minimum term: skipped, the file stays.
  */
 const UNVERIFIED_TERM = new Set(['ai']);
 
-export interface CloudflareCredentials {
-  token: string;
-  accountId: string;
+/** One domain-check as written by scripts/cloudflare-fetch.sh. */
+export interface Check {
+  tld: string;
+  name: string;
+  fetched_at: string;
+  /** HTTP status; 0 = the request failed. */
+  status: number;
+  body_base64: string;
 }
 
-/** Cloudflare account IDs are 32 hex characters; API tokens are URL-safe base64 text. */
-const ACCOUNT_ID = /^[0-9a-f]{32}$/;
-const TOKEN = /^[A-Za-z0-9_-]{20,}$/;
+/** Reads the checks file; undefined when there is none (variable unset or file missing). */
+export type ChecksReader = () => Uint8Array | undefined;
 
-/**
- * Reads the credentials. undefined when neither variable is set. Throws when only one is set or a
- * value has the wrong format; the message names the variable, never its value.
- */
-export function readCredentials(
-  env: Record<string, string | undefined> = process.env,
-): CloudflareCredentials | undefined {
-  const token = env[CLOUDFLARE_TOKEN_ENV] ?? '';
-  const accountId = env[CLOUDFLARE_ACCOUNT_ENV] ?? '';
-  if (!token && !accountId) return undefined;
-  if (!token) throw new Error(`${CLOUDFLARE_TOKEN_ENV} is not set (${CLOUDFLARE_ACCOUNT_ENV} is)`);
-  if (!accountId)
-    throw new Error(`${CLOUDFLARE_ACCOUNT_ENV} is not set (${CLOUDFLARE_TOKEN_ENV} is)`);
-  if (!TOKEN.test(token)) throw new Error(`${CLOUDFLARE_TOKEN_ENV} has an unexpected format`);
-  if (!ACCOUNT_ID.test(accountId)) {
-    throw new Error(`${CLOUDFLARE_ACCOUNT_ENV} has an unexpected format`);
+export const readChecksFromEnv: ChecksReader = () => {
+  const path = process.env[CLOUDFLARE_CHECKS_ENV];
+  if (!path) return undefined;
+  try {
+    return readFileSync(path);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw err;
   }
-  return { token, accountId };
-}
+};
 
-/** Replaces every occurrence of the token and the account ID with "***". */
-export function redact(text: string, creds: CloudflareCredentials): string {
-  return text.split(creds.token).join('***').split(creds.accountId).join('***');
-}
+const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
-/** A random name that is very likely free: "tldcost-check-" plus 12 hex characters. */
-export const randomLabel = (): string => `tldcost-check-${randomBytes(6).toString('hex')}`;
+const show = (v: unknown): string => JSON.stringify(v) ?? String(v);
+
+/** The checks file to its checks by TLD; throws unless every entry has the expected shape. */
+export function parseChecks(text: string): Map<string, Check> {
+  const json = JSON.parse(text) as { schema_version?: unknown; checks?: unknown };
+  if (json.schema_version !== 1 || !Array.isArray(json.checks)) {
+    throw new Error('checks file: expected schema_version 1 and a checks list');
+  }
+  const checks = new Map<string, Check>();
+  for (const c of json.checks as (Partial<Check> | null)[]) {
+    const ok =
+      typeof c?.tld === 'string' &&
+      typeof c.name === 'string' &&
+      c.name.startsWith('tldcost-check-') &&
+      c.name.endsWith(`.${c.tld}`) &&
+      typeof c.fetched_at === 'string' &&
+      ISO_SECONDS.test(c.fetched_at) &&
+      Number.isInteger(c.status) &&
+      typeof c.body_base64 === 'string';
+    if (!ok || checks.has(c.tld as string)) {
+      throw new Error(`checks file: bad or duplicate entry ${show(c?.tld)}`);
+    }
+    checks.set(c.tld as string, c as Check);
+  }
+  return checks;
+}
 
 interface CheckedDomain {
   name?: unknown;
   registrable?: unknown;
   tier?: unknown;
-  premium?: unknown;
   reason?: unknown;
   pricing?: { currency?: unknown; registration_cost?: unknown; renewal_cost?: unknown } | null;
 }
@@ -113,27 +125,18 @@ interface CheckResponse {
   result?: { domains?: unknown } | null;
 }
 
-const show = (v: unknown): string => JSON.stringify(v) ?? String(v);
-
 /** API errors as "code: message", at most three. */
 function apiErrors(errors: unknown): string {
   if (!Array.isArray(errors) || errors.length === 0) return 'no error details';
   return errors
     .slice(0, 3)
-    .map((e: { code?: unknown; message?: unknown }) => `${show(e?.code)}: ${show(e?.message)}`)
+    .map(
+      (e: { code?: unknown; message?: unknown } | null) => `${show(e?.code)}: ${show(e?.message)}`,
+    )
     .join('; ');
 }
 
-/** USD amount string to cents, exactly two decimals at most (toCents, no floating point). */
-function usdCents(value: unknown, field: string): number {
-  if (typeof value !== 'string') throw new Error(`${field} is not a string: ${show(value)}`);
-  return toCents(value);
-}
-
-/**
- * The checked domain from a domain-check response, or a reason why it cannot be used. Throws on a
- * response that does not have the documented shape.
- */
+/** The checked domain from a domain-check response body; throws on anything else. */
 export function readCheck(text: string, name: string): CheckedDomain {
   const json = JSON.parse(text) as CheckResponse;
   if (json.success !== true) {
@@ -147,12 +150,17 @@ export function readCheck(text: string, name: string): CheckedDomain {
   return hits[0] as CheckedDomain;
 }
 
+/** USD amount string to cents: at most two decimals (toCents, no floating point). */
+function usdCents(value: unknown, field: string): number {
+  if (typeof value !== 'string') throw new Error(`${field} is not a string: ${show(value)}`);
+  return toCents(value);
+}
+
 /** Prices in USD cents from a checked domain; throws when the domain must not be used. */
 export function priceOf(d: CheckedDomain): { year1: number; renewal: number } {
   if (d.registrable !== true) {
     throw new Error(`registrable ${show(d.registrable)}${d.reason ? ` (${show(d.reason)})` : ''}`);
   }
-  if (d.premium === true) throw new Error('premium name');
   if (d.tier !== 'standard') throw new Error(`tier ${show(d.tier)}, not "standard"`);
   const p = d.pricing;
   if (!p || typeof p !== 'object') throw new Error('no pricing');
@@ -163,16 +171,27 @@ export function priceOf(d: CheckedDomain): { year1: number; renewal: number } {
   };
 }
 
-export interface CloudflareDeps {
-  credentials: () => CloudflareCredentials | undefined;
-  label: () => string;
+/** The prices of one check; throws with the reason when it cannot be used. */
+function evaluate(check: Check, text: string): { year1: number; renewal: number } {
+  if (check.status === 0) throw new Error('request failed (no response)');
+  if (check.status < 200 || check.status > 299) {
+    let details = '';
+    try {
+      details = ` (${apiErrors((JSON.parse(text) as CheckResponse).errors)})`;
+    } catch {
+      // not JSON: the status alone
+    }
+    throw new Error(`HTTP ${check.status}${details}`);
+  }
+  return priceOf(readCheck(text, check.name));
 }
 
-export function createCloudflareAdapter(deps: CloudflareDeps): Adapter {
+export function createCloudflareAdapter(readChecks: ChecksReader): Adapter {
   return {
     id: 'cloudflare',
     async fetch(ctx: AdapterContext): Promise<AdapterResult> {
-      const creds = deps.credentials();
+      const raw = readChecks();
+      const checks = raw && parseChecks(Buffer.from(raw).toString('utf8'));
       const result = newResult();
       for (const tld of ctx.tlds) {
         if (!STORED_TLDS.has(tld)) {
@@ -186,69 +205,60 @@ export function createCloudflareAdapter(deps: CloudflareDeps): Adapter {
           });
           continue;
         }
-        if (!creds) {
+        if (!checks) {
           result.failed.push({
             tld,
-            reason: `${CLOUDFLARE_TOKEN_ENV} and ${CLOUDFLARE_ACCOUNT_ENV} not set: no request`,
+            reason: `no domain-check results (${CLOUDFLARE_CHECKS_ENV}: job cloudflare-fetch did not run or failed)`,
           });
           continue;
         }
-        const url = `${CLOUDFLARE_API}/accounts/${creds.accountId}/registrar/domain-check`;
-        const headers = { authorization: `Bearer ${creds.token}` };
-        const name = `${deps.label()}.${tld}`;
-        try {
-          const res = await ctx.http.postJson(url, { domains: [name] }, headers);
-          const fetchedAt = isoSeconds(ctx.now());
-          if (res.status < 200 || res.status > 299) {
-            let details = '';
-            try {
-              details = ` (${apiErrors((JSON.parse(res.text) as CheckResponse).errors)})`;
-            } catch {
-              // not JSON: the status alone
-            }
-            throw new Error(`HTTP ${res.status}${details}`);
-          }
-          const price = priceOf(readCheck(res.text, name));
-          // Same rule as Porkbun: the API has no list price and no promo period. A first-year price
-          // below renewal looks like a sale and needs a stored promo (run.ts); otherwise the
-          // registration price is the list price, checked by run.ts against the stored one.
-          const sale = price.year1 < price.renewal;
-          result.offers.push({
-            tld,
-            currency: 'USD',
-            vat_included: null,
-            price: {
-              unit: 'year',
-              setup: 0,
-              year1: price.year1,
-              ...(sale ? {} : { year1_regular: price.year1 }),
-              renewal: price.renewal,
-              term_years: 1,
-              renewal_term_years: 1,
-            },
-            ...(sale
-              ? { promoRequired: 'first-year price below renewal without a stored promo' }
-              : { promo: null, derivedListPrice: true as const }),
-            evidence: {
-              source_url: CLOUDFLARE_SOURCE_URL,
-              source_endpoint: CLOUDFLARE_ENDPOINT,
-              fetched_at: fetchedAt,
-              method: 'api',
-              evidence_hash: evidenceHash(res.bytes),
-              // VAT treatment for EU consumers is unknown (provider research)
-              confidence: 'medium',
-            },
-          });
-        } catch (err) {
-          result.failed.push({ tld, reason: redact((err as Error).message, creds) });
+        const check = checks.get(tld);
+        if (!check) {
+          result.failed.push({ tld, reason: 'no domain-check result for this TLD' });
+          continue;
         }
+        const bytes = Buffer.from(check.body_base64, 'base64');
+        let price;
+        try {
+          price = evaluate(check, bytes.toString('utf8'));
+        } catch (err) {
+          result.failed.push({ tld, reason: (err as Error).message });
+          continue;
+        }
+        // Same rule as Porkbun: the API has no list price and no promo period. A first-year price
+        // below renewal looks like a sale and needs a stored promo (run.ts); otherwise the
+        // registration price is the list price, checked by run.ts against the stored one.
+        const sale = price.year1 < price.renewal;
+        result.offers.push({
+          tld,
+          currency: 'USD',
+          vat_included: null,
+          price: {
+            unit: 'year',
+            setup: 0,
+            year1: price.year1,
+            ...(sale ? {} : { year1_regular: price.year1 }),
+            renewal: price.renewal,
+            term_years: 1,
+            renewal_term_years: 1,
+          },
+          ...(sale
+            ? { promoRequired: 'first-year price below renewal without a stored promo' }
+            : { promo: null, derivedListPrice: true as const }),
+          evidence: {
+            source_url: CLOUDFLARE_SOURCE_URL,
+            source_endpoint: CLOUDFLARE_ENDPOINT,
+            fetched_at: check.fetched_at,
+            method: 'api',
+            evidence_hash: evidenceHash(bytes),
+            // VAT treatment for EU consumers is unknown (provider research)
+            confidence: 'medium',
+          },
+        });
       }
       return result;
     },
   };
 }
 
-export const cloudflare: Adapter = createCloudflareAdapter({
-  credentials: () => readCredentials(process.env),
-  label: randomLabel,
-});
+export const cloudflare: Adapter = createCloudflareAdapter(readChecksFromEnv);

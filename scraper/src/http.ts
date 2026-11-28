@@ -1,9 +1,6 @@
 // The only way adapters reach the network. Per host: robots.txt first (cached for the run), then
 // requests strictly one after another with at least max(minIntervalMs, Crawl-delay) between them.
 // No cookies, no credentials, a fixed User-Agent, a timeout, and a bounded backoff on 429/503.
-// One exception for credentials: postJson() calls an authenticated JSON API of an account the
-// operator owns (Cloudflare Registrar). The caller passes the Authorization header; it is sent only
-// to that URL (no redirects are followed) and never appears in an error message or the log.
 import { ALLOW_ALL, DISALLOW_ALL, parseRobots, type Robots } from './robots.js';
 
 export interface HttpResponse {
@@ -107,7 +104,7 @@ export class HttpClient {
       if (!robots.isAllowed(current.pathname + current.search)) {
         throw new HttpError('disallowed by robots.txt', current.href);
       }
-      const res = await this.request(current, { method: 'GET', headers: { accept } });
+      const res = await this.request(current, accept);
       const location = res.headers.get('location');
       if (res.status >= 300 && res.status < 400 && location) {
         if (hop >= this.maxRedirects)
@@ -129,51 +126,6 @@ export class HttpClient {
     }
   }
 
-  /**
-   * POST a JSON body to an authenticated API (https only) and return the response, whatever its
-   * status: API errors come as JSON with a status, and the caller reads both. Paced like get() (same
-   * host queue, 429/503 backoff), but robots.txt is not consulted: it governs crawling public pages,
-   * not calls to an account's own API with its token. A redirect is never followed, so `headers`
-   * (e.g. Authorization) reach no other URL; it throws instead. Error messages name the host only,
-   * never the URL: an API path may contain an account ID.
-   */
-  async postJson(
-    url: string,
-    body: unknown,
-    headers: Record<string, string> = {},
-  ): Promise<HttpResponse> {
-    const target = new URL(url);
-    if (target.protocol !== 'https:')
-      throw new HttpError('only https URLs are fetched', target.host);
-    let res: Response;
-    try {
-      res = await this.request(target, {
-        method: 'POST',
-        headers: { ...headers, accept: 'application/json', 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-    } catch (err) {
-      if (err instanceof HttpError) throw new HttpError(err.message, target.host, err.status);
-      const name = err instanceof Error ? err.name : 'Error';
-      throw new HttpError(`request to ${target.host} failed (${name})`, target.host);
-    }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (res.status >= 300 && res.status < 400) {
-      throw new HttpError(
-        `HTTP ${res.status} redirect from ${target.host} not followed`,
-        target.host,
-        res.status,
-      );
-    }
-    return {
-      url: target.href,
-      status: res.status,
-      contentType: res.headers.get('content-type') ?? '',
-      bytes,
-      text: new TextDecoder('utf-8').decode(bytes),
-    };
-  }
-
   private host(url: URL): HostState {
     let state = this.hosts.get(url.host);
     if (!state) {
@@ -190,10 +142,7 @@ export class HttpClient {
       const robotsUrl = new URL('/robots.txt', url);
       let robots: Robots;
       try {
-        const res = await this.request(robotsUrl, {
-          method: 'GET',
-          headers: { accept: 'text/plain' },
-        });
+        const res = await this.request(robotsUrl, 'text/plain');
         const text = await res.text();
         if (res.status >= 200 && res.status <= 299)
           robots = parseRobots(text, productToken(this.userAgent));
@@ -212,10 +161,7 @@ export class HttpClient {
   }
 
   /** One paced request (plus 429/503 retries) through the host queue. Redirects are not followed. */
-  private request(
-    url: URL,
-    init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string },
-  ): Promise<Response> {
+  private request(url: URL, accept: string): Promise<Response> {
     const state = this.host(url);
     const run = async (): Promise<Response> => {
       for (let attempt = 0; ; attempt++) {
@@ -225,9 +171,8 @@ export class HttpClient {
         state.lastRequestAt = this.now();
         this.requestCount++;
         const res = await this.fetchImpl(url, {
-          method: init.method,
-          headers: { ...init.headers, 'user-agent': this.userAgent },
-          ...(init.body === undefined ? {} : { body: init.body }),
+          method: 'GET',
+          headers: { 'user-agent': this.userAgent, accept },
           redirect: 'manual',
           credentials: 'omit',
           signal: AbortSignal.timeout(this.timeoutMs),
@@ -239,7 +184,7 @@ export class HttpClient {
         if (delay > this.maxRetryAfterMs) {
           throw new HttpError(
             `HTTP ${res.status}, Retry-After ${delay} ms too long`,
-            init.method === 'GET' ? url.href : url.host,
+            url.href,
             res.status,
           );
         }

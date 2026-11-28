@@ -2,7 +2,7 @@
 title: Privacy policy
 slug: datenschutz
 lang: en
-source_sha256: '30ccb78468639e9fd42b0a9acce12b02e5f3a58a16274f2cd4b39b4bc1318d53'
+source_sha256: 'b395bd5e12865887461fc4d26d21e979e83a4fa9ecd7701c19d9053c2115393b'
 ---
 
 <!--

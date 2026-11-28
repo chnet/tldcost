@@ -2,7 +2,7 @@
 title: Methodology
 slug: methodik
 lang: en
-source_sha256: "a6baf7211eb6f3b6cb030581ab30a48ab0bc13aef6d6e17728bd443f229a16db"
+source_sha256: "4925cf9e62b1323964611e39f7e59cbd738941243a810e0fa744dc0c92e4fa45"
 ---
 
 # Methodology

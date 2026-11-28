@@ -2,7 +2,7 @@
 title: Legal notice
 slug: impressum
 lang: en
-source_sha256: '4b395508418a10d318c1306ae286da269f1a3124994faf57493ca89969eaa7fc'
+source_sha256: 'b47f8b34d5e1533d5719fa879737089e9af16ab1056c460497a2557f84a5b71b'
 ---
 
 <!--

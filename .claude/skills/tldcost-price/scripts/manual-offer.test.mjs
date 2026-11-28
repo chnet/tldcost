@@ -1,26 +1,32 @@
-// Tests of the class "manual" path of the tldcost-price skill. They run against the repository's
-// data/ (read only; validation uses a temporary copy) and need the build (npm run typecheck).
+// Tests of the class "manual" path of the tldcost-price skill. They use a temporary data/ with
+// their own offers (test-fixtures.mjs) and need the build: run "npm run validate" before "npm test".
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { formatAmount, parseAmount } from './lib.mjs';
+import { amountInQuote, formatAmount, parseAmount, readJson } from './lib.mjs';
 import {
   buildManualOffer,
   issueForms,
   prRows,
   sourceUrlFindings,
   validateOffer,
+  writeOffer,
 } from './manual-offer.mjs';
+import { assertBuilt, makeData, manualOffer } from './test-fixtures.mjs';
+
+assertBuilt();
 
 const NOW = new Date('2026-11-28T09:00:00Z');
 const URL_HE = 'https://www.hosteurope.de/Domain-Namen/Preis/';
-// Format test input. The quote is a made-up sample in the shape of a price row, not page text.
+// Made-up sample text in the shape of a price row, not page text.
 const QUOTE =
   '.de 0,08 € /Monat im 1. Jahr, danach 0,99 € /Monat. Einrichtung 0,00 €. Preise inkl. MwSt.';
+const QUOTE_149 =
+  '.de 0,08 € /Monat im 1. Jahr, danach 1,49 € /Monat. Einrichtung 0,00 €. Preise inkl. MwSt.';
 const base = (over = {}) => ({
   provider: 'host-europe',
   tld: 'de',
@@ -34,13 +40,17 @@ const base = (over = {}) => ({
   register_regular: '0,99',
   renew: '0,99',
   setup: '0,00',
-  promo: {
-    conditions: '.de & .com nur für Neukunden, Neuregistrierungen und eine pro Kunde.',
-    valid_until: null,
-  },
+  promo: { conditions: 'Test promo: one domain per customer.', valid_until: null },
   ...over,
 });
-const build = (r) => buildManualOffer(r, { now: NOW });
+
+let fixture;
+before(async () => {
+  fixture = await makeData({ providers: ['host-europe', 'contabo'], offers: [manualOffer()] });
+});
+after(() => fixture?.cleanup());
+const build = (r) => buildManualOffer(r, { now: NOW, dataDir: fixture.dataDir });
+const validate = (offer) => validateOffer(offer, { dataDir: fixture.dataDir });
 
 describe('parseAmount', () => {
   it('reads decimal comma and point into integer cents', () => {
@@ -63,23 +73,48 @@ describe('parseAmount', () => {
   });
 });
 
-describe('sourceUrlFindings', () => {
-  const site = 'https://www.hosteurope.de/';
-  it('accepts the public price page of the provider', () => {
-    assert.deepEqual(sourceUrlFindings(URL_HE, site), []);
+describe('amountInQuote (whole number, not a substring)', () => {
+  it('finds the amount as a whole number', () => {
+    assert.equal(amountInQuote('0,99', 'danach 0,99 € /Monat'), true);
+    assert.equal(amountInQuote('0,99', 'nur 0,99.'), true);
+    assert.equal(amountInQuote('11.62', '$11.62/yr'), true);
+    assert.equal(amountInQuote('0', 'Einrichtung 0 €'), true);
   });
-  it('refuses other hosts, http, login/cart pages, coupons and credentials', () => {
-    assert.match(sourceUrlFindings('https://example.com/p', site)[0], /not the provider's site/);
-    assert.match(sourceUrlFindings('http://www.hosteurope.de/x', site)[0], /https/);
-    assert.match(sourceUrlFindings('https://www.hosteurope.de/login/', site).join(), /login/);
-    assert.match(sourceUrlFindings('https://www.hosteurope.de/warenkorb', site).join(), /login/);
-    assert.match(sourceUrlFindings('https://kunden.hosteurope.de/x', site).join(), /login/);
-    assert.match(
-      sourceUrlFindings('https://www.hosteurope.de/p?gutschein=X', site).join(),
-      /coupon/,
-    );
-    assert.match(sourceUrlFindings('https://u:p@www.hosteurope.de/p', site).join(), /credentials/);
-    assert.match(sourceUrlFindings('not a url', site)[0], /not a URL/);
+  it('refuses a shorter or longer number around it', () => {
+    assert.equal(amountInQuote('0,9', '0,99 €'), false);
+    assert.equal(amountInQuote('9,99', '19,99 €'), false);
+    assert.equal(amountInQuote('1,5', '1,50 €'), false);
+    assert.equal(amountInQuote('0,99', '10,99 €'), false);
+    assert.equal(amountInQuote('1.62', '11.62'), false);
+    assert.equal(amountInQuote('0', '0,00 €'), false);
+  });
+  it('treats the amount as text, not as a pattern', () => {
+    assert.equal(amountInQuote('1.62', '1x62'), false);
+  });
+});
+
+describe('sourceUrlFindings', () => {
+  const he = { hosts: ['www.hosteurope.de'], query: [] };
+  it('accepts an allowed host, also a host that is not the provider website (Route 53 PDF)', () => {
+    assert.deepEqual(sourceUrlFindings(URL_HE, he), []);
+    const r53 = { hosts: ['d32ze2gidvkk54.cloudfront.net'], query: [] };
+    assert.deepEqual(sourceUrlFindings('https://d32ze2gidvkk54.cloudfront.net/x.pdf', r53), []);
+  });
+  it('refuses other hosts (also subdomains), http, private pages, credentials', () => {
+    assert.match(sourceUrlFindings('https://example.com/p', he)[0], /not an allowed source/);
+    assert.match(sourceUrlFindings('https://shop.hosteurope.de/p', he)[0], /not an allowed source/);
+    assert.match(sourceUrlFindings('http://www.hosteurope.de/x', he).join(), /https/);
+    assert.match(sourceUrlFindings('https://www.hosteurope.de/login/', he).join(), /login/);
+    assert.match(sourceUrlFindings('https://www.hosteurope.de/warenkorb', he).join(), /login/);
+    assert.match(sourceUrlFindings('https://u:p@www.hosteurope.de/p', he).join(), /credentials/);
+    assert.match(sourceUrlFindings('not a url', he)[0], /not a URL/);
+  });
+  it('allows only the listed query keys (default none)', () => {
+    assert.match(sourceUrlFindings(`${URL_HE}?ref=x`, he).join(), /query parameter "ref"/);
+    assert.match(sourceUrlFindings(`${URL_HE}?gutschein=X`, he).join(), /coupon/);
+    const cf = { hosts: ['www.cloudflare.com'], query: ['q'] };
+    assert.deepEqual(sourceUrlFindings('https://www.cloudflare.com/p/?q=x', cf), []);
+    assert.match(sourceUrlFindings('https://www.cloudflare.com/p/?q=x&s=1', cf).join(), /"s"/);
   });
 });
 
@@ -89,14 +124,9 @@ describe('buildManualOffer', () => {
     assert.equal(r.ok, true, JSON.stringify(r.errors));
     const o = r.offer;
     assert.equal(o.schema_version, 2);
+    const { year1, year1_regular, renewal, setup, unit } = o.price;
     assert.deepEqual(
-      {
-        year1: o.price.year1,
-        year1_regular: o.price.year1_regular,
-        renewal: o.price.renewal,
-        setup: o.price.setup,
-        unit: o.price.unit,
-      },
+      { year1, year1_regular, renewal, setup, unit },
       { year1: 8, year1_regular: 99, renewal: 99, setup: 0, unit: 'month' },
     );
     assert.deepEqual(o.evidence, {
@@ -106,7 +136,6 @@ describe('buildManualOffer', () => {
       quote: QUOTE,
       confidence: 'medium',
     });
-    assert.equal(o.evidence.evidence_hash, undefined);
     assert.equal(o.provider_verified, false);
     // stored promo limit and features stay (scraper mergeOffer/mergePromo)
     assert.equal(o.promo.max_per_customer, 1);
@@ -118,30 +147,27 @@ describe('buildManualOffer', () => {
     assert.match(r.warnings.join(), /price\.transfer_in kept from the stored offer/);
   });
 
-  it('passes validate-data on a copy of data/ (offer and history)', async () => {
+  it('passes validate-data on a copy of the data (offer and history)', async () => {
     const r = await build(base());
-    const { findings, history } = await validateOffer(r.offer);
+    const { findings, history } = await validate(r.offer);
     assert.deepEqual(findings, []);
     assert.equal(history, undefined); // same price state: no new history entry
   });
 
   it('prints every hit of the 30 % rule (scraper gate) and appends the history entry', async () => {
-    const quote =
-      '.de 0,08 € /Monat im 1. Jahr, danach 1,49 € /Monat. Einrichtung 0,00 €. Preise inkl. MwSt.';
-    const r = await build(base({ quote, register_regular: '1,49', renew: '1,49' }));
+    const r = await build(base({ quote: QUOTE_149, register_regular: '1,49', renew: '1,49' }));
     assert.equal(r.ok, true, JSON.stringify(r.errors));
     assert.equal(r.gate.length, 2);
     assert.match(r.gate[0], /^year1_regular 99 -> 149 \(51 %/);
     assert.match(r.gate[1], /^renewal 99 -> 149 \(51 %/);
-    const { findings, history } = await validateOffer(r.offer);
+    const { findings, history } = await validate(r.offer);
     assert.deepEqual(findings, []);
     assert.equal(history.entries.at(-1).date, '2026-11-28');
     assert.match(prRows(r), /Needs a human check[\s\S]*renewal 99 -> 149/);
   });
 
   it('a change within 30 % passes the gate', async () => {
-    const quote =
-      '.de 0,08 € /Monat im 1. Jahr, danach 1,19 € /Monat. Einrichtung 0,00 €. Preise inkl. MwSt.';
+    const quote = QUOTE.replace('0,99', '1,19');
     const r = await build(base({ quote, register_regular: '1,19', renew: '1,19' }));
     assert.deepEqual(r.gate, []);
     assert.equal(r.change.kind, 'changed');
@@ -150,20 +176,23 @@ describe('buildManualOffer', () => {
   it('flags a known fee that becomes unknown (unknownFees) and a fee rising from 0', async () => {
     const a = await build(base({ setup: null }));
     assert.match(a.gate.join(), /setup 0 -> null: a known fee became unknown/);
-    const quote = `${QUOTE} Einrichtung 5,00 €`;
-    const b = await build(base({ quote, setup: '5,00' }));
+    const b = await build(base({ quote: `${QUOTE} Einrichtung 5,00 €`, setup: '5,00' }));
     assert.match(b.gate.join(), /setup 0 -> 500 \(from 0\)/);
   });
 
-  it('flags a VAT mode or unit change as a gate hit', async () => {
+  it('flags a VAT mode change as a gate hit', async () => {
     const r = await build(base({ vat_included: false }));
     assert.match(r.gate.join(), /vat_included changed/);
   });
 
-  it('refuses amounts that are not in the quote', async () => {
+  it('refuses amounts that are not in the quote as a whole number', async () => {
     const r = await build(base({ renew: '0,89' }));
     assert.equal(r.ok, false);
-    assert.match(r.errors.join(), /renew "0,89" does not appear in the quote/);
+    assert.match(r.errors.join(), /renew "0,89" does not appear in the quote as a whole number/);
+    const short = await build(base({ renew: '0,9' }));
+    assert.match(short.errors.join(), /renew "0,9" does not appear/);
+    const longer = await build(base({ quote: `${QUOTE} Verlängerung 19,99 €`, renew: '9,99' }));
+    assert.match(longer.errors.join(), /renew "9,99" does not appear/);
   });
 
   it('refuses providers of the class "automatic", excluded and unknown providers', async () => {
@@ -175,6 +204,11 @@ describe('buildManualOffer', () => {
     assert.match(x.errors[0], /class excluded/);
     const u = await build(base({ provider: 'no-such-registrar' }));
     assert.match(u.errors[0], /class unknown/);
+  });
+
+  it('refuses a source outside the allowed hosts and query keys', async () => {
+    const r = await build(base({ source_url: `${URL_HE}?x=1` }));
+    assert.match(r.errors.join(), /query parameter "x" is not allowed/);
   });
 
   it('refuses unknown keys, bad times, personal data and a high confidence', async () => {
@@ -191,6 +225,13 @@ describe('buildManualOffer', () => {
     );
     assert.match((await build(base({ confidence: 'high' }))).errors.join(), /confidence/);
     assert.match((await build(base({ quote: ' ' }))).errors.join(), /quote is required/);
+  });
+
+  it('checks promo.conditions for personal data and length', async () => {
+    const pd = await build(base({ promo: { conditions: 'Kundennummer 12345 only' } }));
+    assert.match(pd.errors.join(), /promo\.conditions looks like it contains personal data/);
+    const long = await build(base({ promo: { conditions: 'x'.repeat(501) } }));
+    assert.match(long.errors.join(), /promo\.conditions is longer than 500 characters/);
   });
 
   it('warns when the reading is older than 30 days', async () => {
@@ -213,13 +254,12 @@ describe('buildManualOffer', () => {
     assert.equal(plain.offer.promo, null);
   });
 
-  it('validate-data catches a missing VAT statement for an EU provider', async () => {
+  it('reports validate-data findings and a history break as findings, not as a crash', async () => {
     const r = await build(base({ vat_included: null }));
-    const { findings } = await validateOffer(r.offer);
+    const { findings } = await validate(r.offer);
     assert.match(findings.join(), /vat_included null is only allowed for non-EU providers/);
-    // the price history does not take a VAT mode change: reported, not thrown
     assert.match(
-      findings.join(),
+      findings.join('\n'),
       /^history: host-europe\/de: currency, price unit or VAT mode changed/m,
     );
     assert.ok(
@@ -229,9 +269,7 @@ describe('buildManualOffer', () => {
   });
 
   it('writes one issue form per changed price field, with the form ids', async () => {
-    const quote =
-      '.de 0,08 € /Monat im 1. Jahr, danach 1,49 € /Monat. Einrichtung 0,00 €. Preise inkl. MwSt.';
-    const r = await build(base({ quote, register_regular: '1,49', renew: '1,49' }));
+    const r = await build(base({ quote: QUOTE_149, register_regular: '1,49', renew: '1,49' }));
     const forms = issueForms(r);
     assert.deepEqual(
       forms.map((f) => f.fields.feld),
@@ -245,6 +283,28 @@ describe('buildManualOffer', () => {
       /^https:\/\/github\.com\/chnet\/tldcost\/issues\/new\?template=preis-falsch\.yml&/,
     );
   });
+
+  it('writes the offer and the history entry into the data directory', async () => {
+    const own = await makeData({ providers: ['host-europe'], offers: [manualOffer()] });
+    try {
+      const quote = QUOTE.replace('0,99', '1,19');
+      const r = await buildManualOffer(base({ quote, register_regular: '1,19', renew: '1,19' }), {
+        now: NOW,
+        dataDir: own.dataDir,
+      });
+      const written = await writeOffer(r.offer, { dataDir: own.dataDir });
+      assert.deepEqual(written, [
+        join('data', 'offers', 'host-europe', 'de.json'),
+        join('data', 'history', 'host-europe', 'de.json'),
+      ]);
+      const stored = readJson(join(own.dataDir, 'offers', 'host-europe', 'de.json'));
+      assert.equal(stored.price.renewal, 119);
+      const { findings } = await validateOffer(r.offer, { dataDir: own.dataDir });
+      assert.deepEqual(findings, []);
+    } finally {
+      own.cleanup();
+    }
+  });
 });
 
 describe('manual-offer CLI', () => {
@@ -254,7 +314,9 @@ describe('manual-offer CLI', () => {
     try {
       const file = join(dir, 'reading.json');
       writeFileSync(file, JSON.stringify(reading));
-      return spawnSync(process.execPath, [cli, file, ...args], { encoding: 'utf8' });
+      return spawnSync(process.execPath, [cli, file, '--data-dir', fixture.dataDir, ...args], {
+        encoding: 'utf8',
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -267,9 +329,8 @@ describe('manual-offer CLI', () => {
     assert.match(r.stdout, /no price change, evidence refreshed/);
   });
   it('exit 3 for gate hits; --write refuses without --human-checked', () => {
-    const quote =
-      '.de 0,08 € /Monat im 1. Jahr, danach 1,49 € /Monat. Einrichtung 0,00 €. Preise inkl. MwSt.';
-    const r = runCli(past({ quote, register_regular: '1,49', renew: '1,49' }), ['--write']);
+    const reading = past({ quote: QUOTE_149, register_regular: '1,49', renew: '1,49' });
+    const r = runCli(reading, ['--write']);
     assert.equal(r.status, 3);
     assert.match(r.stderr, /GATE \(human check needed\): renewal 99 -> 149/);
     assert.match(r.stderr, /not written/);

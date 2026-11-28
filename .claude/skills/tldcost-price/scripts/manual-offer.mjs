@@ -5,7 +5,7 @@
 // request: the person reads the page in their own browser; this script only formats and checks.
 //
 //   node .claude/skills/tldcost-price/scripts/manual-offer.mjs <reading.json>
-//        [--format json|pr|issue] [--write] [--human-checked]
+//        [--format json|pr|issue] [--write] [--human-checked] [--data-dir DIR]
 //
 // Reuses the repository code, never a copy: mergeOffer, gate, unknownFees, compareOffer,
 // historyChange and formatJson (scraper/dist/run.js), validateDir (scripts/validate-data.mjs).
@@ -15,16 +15,18 @@
 // Exit 0 = ok, 1 = validate-data findings, 2 = input refused, 3 = gate hits (human check needed).
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   REPO_ROOT,
+  amountInQuote,
   formatAmount,
   parseAmount,
   providerClass,
   readJson,
   repoModule,
+  sourceRule,
 } from './lib.mjs';
 
 /** Reading key -> offer price field. */
@@ -62,8 +64,15 @@ const DAY_MS = 86400000;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** Checks the source URL: https, the provider's own site, not a login/cart/checkout page, no coupon. */
-export function sourceUrlFindings(url, website) {
+/** Personal-data findings for a text that goes into a public file or issue. */
+const personalData = (text) => PERSONAL.some((re) => re.test(text));
+
+/**
+ * Checks the source URL against the provider's allowed source (classes.json `sources`): https, an
+ * allowed host (exact), only allowed query keys (default none), not a login/cart/checkout page,
+ * no coupon, no credentials.
+ */
+export function sourceUrlFindings(url, rule) {
   let u;
   try {
     u = new URL(url);
@@ -72,9 +81,13 @@ export function sourceUrlFindings(url, website) {
   }
   const out = [];
   if (u.protocol !== 'https:') out.push('source_url must be https');
-  const base = new URL(website).hostname.replace(/^www\./, '');
-  if (u.hostname !== base && !u.hostname.endsWith(`.${base}`)) {
-    out.push(`source_url host ${u.hostname} is not the provider's site (${base})`);
+  if (!rule.hosts.includes(u.hostname)) {
+    out.push(
+      `source_url host ${u.hostname} is not an allowed source of this provider (${rule.hosts.join(', ') || 'none listed'})`,
+    );
+  }
+  for (const key of new Set(u.searchParams.keys())) {
+    if (!rule.query.includes(key)) out.push(`source_url query parameter "${key}" is not allowed`);
   }
   if (PRIVATE_PATH.test(u.pathname) || /^(my|login|account|kunden)\./i.test(u.hostname)) {
     out.push(
@@ -91,7 +104,10 @@ export function sourceUrlFindings(url, website) {
  * Builds the offer from a reading. Returns { ok: false, errors } or { ok: true, offer, existing,
  * change, gate, warnings, file }. Nothing is written.
  */
-export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Date() } = {}) {
+export async function buildManualOffer(
+  reading,
+  { root = REPO_ROOT, dataDir = join(root, 'data'), now = new Date() } = {},
+) {
   const errors = [];
   const warnings = [];
   if (!isObject(reading)) return { ok: false, errors: ['the reading must be a JSON object'] };
@@ -100,7 +116,7 @@ export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Da
       errors.push(`unknown key "${k}" (allowed: ${[...READING_KEYS].join(', ')})`);
   }
   const { provider, tld } = reading;
-  const cls = providerClass(provider, root);
+  const cls = providerClass(provider, dataDir);
   if (cls === 'automatic' || cls === 'automatic_maintainer_only') {
     return {
       ok: false,
@@ -120,8 +136,7 @@ export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Da
   if (typeof tld !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(tld)) {
     errors.push('tld must be lower case without a dot (punycode for IDN)');
   }
-  const providerDoc = readJson(join(root, 'data', 'providers', `${provider}.json`));
-  errors.push(...sourceUrlFindings(String(reading.source_url ?? ''), providerDoc.website));
+  errors.push(...sourceUrlFindings(String(reading.source_url ?? ''), sourceRule(provider)));
 
   // fetched_at: the time the person read the page, UTC
   const m = DATE_TIME.exec(String(reading.fetched_at ?? ''));
@@ -145,7 +160,7 @@ export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Da
   if (!quote.trim())
     errors.push('quote is required: the verbatim page text with price, currency, VAT and term');
   if (quote.length > 500) errors.push('quote is longer than 500 characters');
-  if (PERSONAL.some((re) => re.test(quote))) {
+  if (personalData(quote)) {
     errors.push(
       'quote looks like it contains personal data (e-mail, IBAN, customer or invoice number)',
     );
@@ -196,8 +211,10 @@ export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Da
       errors.push(`${key}: ${err.message}`);
       continue;
     }
-    if (!quote.includes(v))
-      errors.push(`${key} "${v}" does not appear in the quote: copy the page text verbatim`);
+    if (!amountInQuote(v, quote))
+      errors.push(
+        `${key} "${v}" does not appear in the quote as a whole number: copy the page text verbatim`,
+      );
   }
   if (reading.term_years !== undefined) price.term_years = reading.term_years;
   if (reading.renewal_term_years !== undefined)
@@ -211,6 +228,10 @@ export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Da
       errors.push('promo needs conditions (verbatim page text)');
     } else {
       promo = { conditions: p.conditions, valid_until: p.valid_until ?? null };
+      if (p.conditions.length > 500) errors.push('promo.conditions is longer than 500 characters');
+      if (personalData(p.conditions)) {
+        errors.push('promo.conditions looks like it contains personal data');
+      }
       if (promo.valid_until !== null && !/^\d{4}-\d{2}-\d{2}$/.test(promo.valid_until)) {
         errors.push('promo.valid_until must be YYYY-MM-DD or null');
       }
@@ -239,7 +260,7 @@ export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Da
     'scraper/dist/run.js',
     root,
   );
-  const file = join(root, 'data', 'offers', provider, `${tld}.json`);
+  const file = join(dataDir, 'offers', provider, `${tld}.json`);
   let existing;
   try {
     existing = readJson(file);
@@ -286,18 +307,21 @@ export async function buildManualOffer(reading, { root = REPO_ROOT, now = new Da
     change: compareOffer(existing, offer),
     gate: hits,
     warnings,
-    file: relative(root, file),
+    file: join('data', 'offers', provider, `${tld}.json`),
   };
 }
 
 /** validate-data on a temporary copy of data/ with the new offer and its history. Writes nothing. */
-export async function validateOffer(offer, { root = REPO_ROOT } = {}) {
+export async function validateOffer(
+  offer,
+  { root = REPO_ROOT, dataDir = join(root, 'data') } = {},
+) {
   const { historyChange, formatJson } = await repoModule('scraper/dist/run.js', root);
   const { validateDir, makeValidators } = await repoModule('scripts/validate-data.mjs', root);
   const tmp = mkdtempSync(join(tmpdir(), 'tldcost-price-'));
   try {
     const data = join(tmp, 'data');
-    cpSync(join(root, 'data'), data, { recursive: true });
+    cpSync(dataDir, data, { recursive: true });
     const file = join(data, 'offers', offer.provider, `${offer.tld}.json`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, await formatJson(offer, file));
@@ -325,18 +349,18 @@ export async function validateOffer(offer, { root = REPO_ROOT } = {}) {
 }
 
 /** Writes the offer and its history into the checkout (after validateOffer passed). */
-export async function writeOffer(offer, { root = REPO_ROOT } = {}) {
+export async function writeOffer(offer, { root = REPO_ROOT, dataDir = join(root, 'data') } = {}) {
   const { historyChange, formatJson } = await repoModule('scraper/dist/run.js', root);
-  const data = join(root, 'data');
-  const file = join(data, 'offers', offer.provider, `${offer.tld}.json`);
+  const base = dirname(dataDir);
+  const file = join(dataDir, 'offers', offer.provider, `${offer.tld}.json`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, await formatJson(offer, file));
-  const written = [relative(root, file)];
-  const history = historyChange(data, offer);
+  const written = [relative(base, file)];
+  const history = historyChange(dataDir, offer);
   if (history) {
     mkdirSync(dirname(history.file), { recursive: true });
     writeFileSync(history.file, await formatJson(history.value, history.file));
-    written.push(relative(root, history.file));
+    written.push(relative(base, history.file));
   }
   return written;
 }
@@ -398,20 +422,22 @@ export async function main(argv) {
       format: { type: 'string', default: 'json' },
       write: { type: 'boolean', default: false },
       'human-checked': { type: 'boolean', default: false },
+      'data-dir': { type: 'string' },
     },
   });
   if (positionals.length !== 1 || !['json', 'pr', 'issue'].includes(values.format)) {
     console.error(
-      'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked]',
+      'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--data-dir DIR]',
     );
     return 2;
   }
-  const result = await buildManualOffer(JSON.parse(readFileSync(positionals[0], 'utf8')));
+  const opts = values['data-dir'] ? { dataDir: resolve(values['data-dir']) } : {};
+  const result = await buildManualOffer(JSON.parse(readFileSync(positionals[0], 'utf8')), opts);
   if (!result.ok) {
     console.error(`Reading refused:\n  - ${result.errors.join('\n  - ')}`);
     return 2;
   }
-  const { findings, history } = await validateOffer(result.offer);
+  const { findings, history } = await validateOffer(result.offer, opts);
   for (const w of result.warnings) console.error(`warning: ${w}`);
   for (const g of result.gate) console.error(`GATE (human check needed): ${g}`);
   for (const f of findings) console.error(`validate-data: ${f}`);
@@ -432,7 +458,7 @@ export async function main(argv) {
     return 3;
   }
   if (values.write) {
-    for (const f of await writeOffer(result.offer)) console.error(`wrote ${f}`);
+    for (const f of await writeOffer(result.offer, opts)) console.error(`wrote ${f}`);
   }
   return 0;
 }

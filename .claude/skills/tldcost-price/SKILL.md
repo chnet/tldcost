@@ -33,21 +33,22 @@ tldcost compares domain prices with a public source for every number. This skill
 
 | Class | Meaning | What to do |
 |---|---|---|
-| `manual` | The registrar's page may not be read automatically (JavaScript app, bot protection, terms, no public price list). | Ask the person to read the page and paste the text. Run `manual-offer.mjs`. |
+| `manual` | The registrar's page may not be read automatically (JavaScript app, bot protection, terms, no public price list). The source must be one of the hosts listed for the provider under `sources`. | Ask the person to read the page and paste the text. Run `manual-offer.mjs`. |
 | `automatic` | A scraper adapter reads the public price source in the weekly update. | Do not enter prices by hand. To show what the adapter reads from saved pages, run `class-a-offline.mjs` (no network). |
 | `automatic_maintainer_only` | Adapter exists, the terms check is still open. | Same as `automatic`, for maintainers only. |
+| `operator_adapter` (subset of `manual`) | The project has or plans its own adapter that needs the project's credentials or covers only the project's own requests. | Same as `manual`: skill users never run that adapter. |
 | not listed | Excluded provider (`collection.status` in `data/providers/<id>.json`) or unknown registrar. | Stop. Explain that a new provider needs research and a maintainer decision first. |
 
 ## Class `manual`: step by step
 
 1. Ask the person for: provider id, TLD, the page URL, the time they read it (UTC), and the **verbatim** page text with the price, currency, VAT statement and term (at most 500 characters).
-2. Write a reading file (JSON). Amounts are typed exactly as on the page, as strings (`"0,99"`, `"11.62"`); each one must appear in `quote`. Use `null` for a price the page says is not available. Leave a key out only if the page does not cover it (the stored value is then kept and a warning is printed).
+2. Write a reading file (JSON). Amounts are typed exactly as on the page, as strings (`"0,99"`, `"11.62"`); each one must appear in `quote` as a whole number (`"0,9"` is not found in `0,99 €`). Use `null` for a price the page says is not available. Leave a key out only if the page does not cover it (the stored value is then kept and a warning is printed).
 
    ```json
    {
      "provider": "<id from data/providers/>",
      "tld": "<tld without dot>",
-     "source_url": "https://<public price page of the provider>",
+     "source_url": "https://<public price page on a host listed for the provider in classes.json>",
      "fetched_at": "<YYYY-MM-DDTHH:MM:SSZ, when the person read the page>",
      "quote": "<verbatim page text with price, currency, VAT and term>",
      "currency": "EUR",
@@ -87,7 +88,7 @@ node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato 
   --routes .claude/skills/tldcost-price/examples/strato-routes.json
 ```
 
-This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. The User-Agent for skill users is `tldcost-skill/<version> (+https://tldcost.io/methodik/)`. Live collection stays with the weekly update of the repository.
+This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. The User-Agent for skill users is proposed as `tldcost-skill/<version> (+https://tldcost.io/methodik/)`, pending owner decision (Q7). Live collection stays with the weekly update of the repository.
 
 ## Installing (Claude Code)
 

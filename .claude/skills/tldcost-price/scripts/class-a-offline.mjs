@@ -18,7 +18,10 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { REPO_ROOT, providerClass, readJson, repoModule } from './lib.mjs';
 
-/** Product token for runs by skill users (the operator's own runs use tldcost-bot). */
+/**
+ * Proposed product token for runs by skill users, pending owner decision (Q7); the project's own
+ * runs use tldcost-bot.
+ */
 export const SKILL_USER_AGENT = 'tldcost-skill/0.1.0 (+https://tldcost.io/methodik/)';
 
 /** fetch stand-in that serves only the routes; it never reaches the network. */
@@ -42,7 +45,7 @@ export function offlineFetch(routes, root = REPO_ROOT) {
 }
 
 export async function runOffline({ provider, tlds, routes, dataDir, root = REPO_ROOT, now }) {
-  const cls = providerClass(provider, root);
+  const cls = providerClass(provider, dataDir ?? join(root, 'data'));
   if (cls !== 'automatic' && cls !== 'automatic_maintainer_only') {
     throw new Error(`${provider}: class ${cls}; only providers with a scraper adapter run here`);
   }

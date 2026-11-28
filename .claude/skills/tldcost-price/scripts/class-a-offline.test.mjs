@@ -1,14 +1,26 @@
-// Tests of the class "automatic" path: the repository scraper in dry-run on saved pages only.
+// Tests of the class "automatic" path: the repository scraper in dry-run on saved pages only. They
+// use a temporary data/ with their own offers and need the build ("npm run validate" first).
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { REPO_ROOT, SKILL_DIR, readJson } from './lib.mjs';
+import { SKILL_DIR, readJson } from './lib.mjs';
 import { SKILL_USER_AGENT, offlineFetch, runOffline } from './class-a-offline.mjs';
+import { assertBuilt, makeData, scrapedOffer } from './test-fixtures.mjs';
+
+assertBuilt();
 
 const ROUTES = readJson(join(SKILL_DIR, 'examples', 'strato-routes.json'));
 const NOW = () => new Date('2026-11-28T09:00:00Z');
+
+/** runOffline on a temporary data/ with the strato provider file and the given offers. */
+async function withData(offers, fn) {
+  const fixture = await makeData({ providers: ['strato'], offers });
+  try {
+    return await fn(fixture.dataDir);
+  } finally {
+    fixture.cleanup();
+  }
+}
 
 describe('offlineFetch', () => {
   it('serves saved pages, answers a missing robots.txt with 404 and never goes online', async () => {
@@ -26,21 +38,28 @@ describe('offlineFetch', () => {
 
 describe('runOffline', () => {
   it('runs the strato adapter on the saved pages only, in dry-run', async () => {
-    const { report, calls, exit } = await runOffline({
-      provider: 'strato',
-      tlds: ['io', 'ch'],
-      routes: ROUTES,
-      now: NOW,
+    await withData([], async (dataDir) => {
+      const { report, calls, exit } = await runOffline({
+        provider: 'strato',
+        tlds: ['io', 'ch'],
+        routes: ROUTES,
+        dataDir,
+        now: NOW,
+      });
+      assert.equal(exit, 0);
+      assert.equal(report.dryRun, true);
+      assert.deepEqual(report.written, []);
+      assert.ok(
+        calls.every((u) => u in ROUTES),
+        calls.join(),
+      );
+      assert.equal(report.providers[0].status, 'ok');
+      assert.equal(report.providers[0].offers, 2);
+      assert.deepEqual(
+        report.changes.map((c) => `${c.tld}:${c.kind}`),
+        ['io:added', 'ch:added'],
+      );
     });
-    assert.equal(exit, 0);
-    assert.equal(report.dryRun, true);
-    assert.deepEqual(report.written, []);
-    assert.ok(
-      calls.every((u) => u in ROUTES),
-      calls.join(),
-    );
-    assert.equal(report.providers[0].status, 'ok');
-    assert.equal(report.providers[0].offers, 2);
     assert.match(
       SKILL_USER_AGENT,
       /^tldcost-skill\/\d+\.\d+\.\d+ \(\+https:\/\/tldcost\.io\/methodik\/\)$/,
@@ -48,45 +67,48 @@ describe('runOffline', () => {
   });
 
   it('reports a gate violation with the scraper rule when the stored price differs by more than 30 %', async () => {
-    const tmp = mkdtempSync(join(tmpdir(), 'tldcost-price-a-test-'));
-    try {
-      const data = join(tmp, 'data');
-      cpSync(join(REPO_ROOT, 'data'), data, { recursive: true });
-      const file = join(data, 'offers', 'strato', 'io.json');
-      const stored = readJson(file);
-      stored.price.renewal = Math.round(stored.price.renewal / 2);
-      writeFileSync(file, JSON.stringify(stored));
+    await withData([scrapedOffer(300)], async (dataDir) => {
       const { report, exit } = await runOffline({
         provider: 'strato',
         tlds: ['io'],
         routes: ROUTES,
-        dataDir: data,
+        dataDir,
         now: NOW,
       });
       assert.equal(exit, 1);
       const gate = report.violations.filter((v) => v.kind === 'gate');
       assert.equal(gate.length, 1);
-      assert.match(gate[0].reason, /renewal \d+ -> \d+ \(\d+ %\)/);
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
+      assert.match(gate[0].reason, /renewal 300 -> \d+ \(\d+ %\)/);
+    });
   });
 
   it('fails a page without a saved copy instead of fetching it', async () => {
     const routes = { ...ROUTES };
     delete routes['https://www.strato.de/domains/ch-domain/'];
-    const { report } = await runOffline({ provider: 'strato', tlds: ['ch'], routes, now: NOW });
-    const p = report.providers[0];
-    assert.ok(p.status === 'failed' || p.failed.length > 0, JSON.stringify(p));
-    assert.match(
-      JSON.stringify(p),
-      /offline: no saved page for https:\/\/www\.strato\.de\/domains\/ch-domain\//,
-    );
+    await withData([], async (dataDir) => {
+      const { report } = await runOffline({
+        provider: 'strato',
+        tlds: ['ch'],
+        routes,
+        dataDir,
+        now: NOW,
+      });
+      const p = report.providers[0];
+      assert.ok(p.status === 'failed' || p.failed.length > 0, JSON.stringify(p));
+      assert.match(
+        JSON.stringify(p),
+        /offline: no saved page for https:\/\/www\.strato\.de\/domains\/ch-domain\//,
+      );
+    });
   });
 
-  it('refuses providers of the class "manual"', async () => {
+  it('refuses providers of the class "manual", operator adapters included', async () => {
     await assert.rejects(
       runOffline({ provider: 'host-europe', tlds: ['de'], routes: {} }),
+      /class manual/,
+    );
+    await assert.rejects(
+      runOffline({ provider: 'aws-route53', tlds: ['com'], routes: {} }),
       /class manual/,
     );
   });

@@ -1,19 +1,53 @@
-// classes.json must match the repository: every provider in exactly one class or excluded, the
-// automatic classes have a scraper adapter, the manual class has none. A provider moves between
-// classes only by a reviewed change of classes.json (and docs/research/providers.md).
+// classes.json must match the repository. The lists are pinned here on purpose: a provider moves
+// between classes only by a reviewed change of classes.json, this test and
+// docs/research/providers.md together. Needs the build ("npm run validate" first).
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { REPO_ROOT, SKILL_DIR, readJson, repoModule } from './lib.mjs';
+import { REPO_ROOT, loadClasses, readJson, repoModule, sourceRule } from './lib.mjs';
+import { sourceUrlFindings } from './manual-offer.mjs';
+import { assertBuilt } from './test-fixtures.mjs';
 
-const classes = readJson(join(SKILL_DIR, 'classes.json'));
+assertBuilt();
+
+const classes = loadClasses();
 const providers = readdirSync(join(REPO_ROOT, 'data', 'providers'))
   .filter((f) => f.endsWith('.json'))
   .map((f) => readJson(join(REPO_ROOT, 'data', 'providers', f)));
+const listed = [...classes.automatic, ...classes.automatic_maintainer_only, ...classes.manual];
+const operator = new Set(classes.operator_adapter);
+
+describe('build check', () => {
+  it('stops with a clear message when the build is missing', () => {
+    assert.throws(() => assertBuilt(join(REPO_ROOT, 'no-such-dir')), /run "npm run validate"/);
+  });
+});
 
 describe('classes.json', () => {
-  const listed = [...classes.automatic, ...classes.automatic_maintainer_only, ...classes.manual];
+  it('pins the class lists (8 automatic, 3 maintainer only, 5 manual, 2 operator adapters)', () => {
+    assert.deepEqual(classes.automatic, [
+      'all-inkl',
+      'checkdomain',
+      'chnet-domains',
+      'domainfactory',
+      'hetzner',
+      'one-com',
+      'strato',
+      'united-domains',
+    ]);
+    assert.deepEqual(classes.automatic_maintainer_only, ['inwx', 'netcup', 'porkbun']);
+    assert.deepEqual(classes.manual, [
+      'aws-route53',
+      'cloudflare',
+      'dynadot',
+      'host-europe',
+      'ionos',
+    ]);
+    assert.deepEqual(classes.operator_adapter, ['aws-route53', 'ionos']);
+    for (const id of operator)
+      assert.ok(classes.manual.includes(id), `${id}: operator adapter outside manual`);
+  });
 
   it('lists every provider with offers exactly once and no excluded provider', () => {
     assert.equal(new Set(listed).size, listed.length, 'a provider is in two classes');
@@ -21,29 +55,46 @@ describe('classes.json', () => {
       if (p.collection?.status) assert.ok(!listed.includes(p.id), `${p.id} is excluded but listed`);
       else assert.ok(listed.includes(p.id), `${p.id} has no class`);
     }
-    for (const id of listed)
+    for (const id of listed) {
       assert.ok(
         providers.some((p) => p.id === id),
         `${id}: no data/providers file`,
       );
+    }
   });
 
-  it('gives the automatic classes an adapter and the manual class none', async () => {
+  it('gives the automatic classes an adapter and the manual class none (operator adapters aside)', async () => {
     const { ADAPTERS } = await repoModule('scraper/dist/adapters/index.js');
     const ids = new Set(ADAPTERS.map((a) => a.id));
     for (const id of [...classes.automatic, ...classes.automatic_maintainer_only]) {
       assert.ok(ids.has(id), `${id}: class automatic without an adapter`);
     }
-    for (const id of classes.manual)
+    for (const id of classes.manual) {
+      if (operator.has(id)) continue; // the project's own adapter: allowed, skill users never run it
       assert.ok(!ids.has(id), `${id}: class manual but an adapter exists`);
+    }
     for (const id of ids) assert.ok(listed.includes(id), `adapter ${id} has no class`);
   });
 
-  it('marks every manual provider in the data as hand-entered', () => {
+  it('marks every manual offer as hand-entered (operator adapters aside)', () => {
     for (const id of classes.manual) {
+      if (operator.has(id)) continue; // the project's own adapter may write api/scrape offers
       const dir = join(REPO_ROOT, 'data', 'offers', id);
       for (const f of readdirSync(dir)) {
         assert.equal(readJson(join(dir, f)).evidence.method, 'manual', `${id}/${f}`);
+      }
+    }
+  });
+
+  it('has an allowed source for every manual provider that covers all stored source_urls', () => {
+    assert.deepEqual(Object.keys(classes.sources).sort(), [...classes.manual].sort());
+    for (const id of classes.manual) {
+      const rule = sourceRule(id);
+      assert.ok(rule.hosts.length > 0, `${id}: no allowed host`);
+      const dir = join(REPO_ROOT, 'data', 'offers', id);
+      for (const f of readdirSync(dir)) {
+        const url = readJson(join(dir, f)).evidence.source_url;
+        assert.deepEqual(sourceUrlFindings(url, rule), [], `${id}/${f}: ${url}`);
       }
     }
   });

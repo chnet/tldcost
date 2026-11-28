@@ -112,4 +112,16 @@ describe('runOffline', () => {
       /class manual/,
     );
   });
+
+  it('never runs the INWX adapter (csv_only), not even against saved pages', async () => {
+    // a route for the JSON endpoint and the CSV: the refusal comes before any request
+    const routes = {
+      'https://www.inwx.de/api/v1/domain/all-prices': { body: '{}' },
+      'https://www.inwx.de/de/domain/pricelist/vat/1/file/csv': { body: '' },
+    };
+    await assert.rejects(
+      runOffline({ provider: 'inwx', tlds: ['de'], routes }),
+      /inwx: the skill never runs this adapter; compare the official CSV with inwx-csv\.mjs/,
+    );
+  });
 });

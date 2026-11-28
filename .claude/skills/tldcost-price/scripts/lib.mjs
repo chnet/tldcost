@@ -44,6 +44,12 @@ export function sourceRule(id) {
   return { hosts: rule?.hosts ?? [], query: rule?.query ?? [] };
 }
 
+/**
+ * The CSV-only route of a provider whose adapter the skill never runs (classes.json `csv_only`):
+ * { csv_url, fields, manual_fields }, or undefined.
+ */
+export const csvOnlyRule = (id) => loadClasses().csv_only?.[id];
+
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**

@@ -21,6 +21,7 @@ import { parseArgs } from 'node:util';
 import {
   REPO_ROOT,
   amountInQuote,
+  csvOnlyRule,
   formatAmount,
   parseAmount,
   providerClass,
@@ -130,7 +131,28 @@ export async function buildManualOffer(
   }
   const { provider, tld } = reading;
   const cls = providerClass(provider, dataDir);
-  if (cls === 'automatic' || cls === 'automatic_maintainer_only') {
+  // csv_only (INWX, owner decision 2026-11-28): only the manual_fields are entered by hand; renewal and
+  // transfer_in come from the official CSV (inwx-csv.mjs), everything else stays as stored
+  const csvOnly = csvOnlyRule(provider);
+  if (csvOnly) {
+    const allowed = new Set(
+      Object.entries(PRICE_KEYS)
+        .filter(([, field]) => csvOnly.manual_fields.includes(field))
+        .map(([key]) => key),
+    );
+    for (const k of [
+      ...Object.keys(PRICE_KEYS),
+      'term_years',
+      'renewal_term_years',
+      'vat_rate_bp',
+    ]) {
+      if (k in reading && !allowed.has(k)) {
+        errors.push(
+          `${provider}: "${k}" is not entered by hand (only ${[...allowed].join(', ')} and promo; ${csvOnly.fields.join(' and ')} are compared with the official CSV by inwx-csv.mjs, the rest stays as stored)`,
+        );
+      }
+    }
+  } else if (cls === 'automatic' || cls === 'automatic_maintainer_only') {
     return {
       ok: false,
       errors: [
@@ -138,7 +160,7 @@ export async function buildManualOffer(
       ],
     };
   }
-  if (cls !== 'manual') {
+  if (cls !== 'manual' && !csvOnly) {
     return {
       ok: false,
       errors: [
@@ -208,7 +230,7 @@ export async function buildManualOffer(
   const kept = [];
   for (const [key, field] of Object.entries(PRICE_KEYS)) {
     if (!(key in reading)) {
-      if (key === 'register' || key === 'renew')
+      if (key === 'register' || (key === 'renew' && !csvOnly))
         errors.push(`${key} is required (amount as read, or null)`);
       else kept.push(field);
       continue;
@@ -296,6 +318,39 @@ export async function buildManualOffer(
       ],
     };
   }
+  if (csvOnly) {
+    // a hand-read first-year price must share currency, VAT mode and unit with the stored offer,
+    // whose renewal and transfer prices stay; a new TLD needs a maintainer first
+    if (!existing) {
+      return {
+        ok: false,
+        errors: [
+          `${provider}/${tld}: no stored offer; a new TLD needs a maintainer decision first`,
+        ],
+      };
+    }
+    const basis = [
+      ['currency', reading.currency, existing.currency],
+      ['vat_included', reading.vat_included, existing.vat_included],
+      ['unit', reading.unit, existing.price.unit],
+    ].filter(([, a, b]) => a !== b);
+    if (basis.length || existing.foreign_market) {
+      return {
+        ok: false,
+        errors: basis
+          .map(
+            ([k, a, b]) =>
+              `${provider}/${tld}: ${k} ${JSON.stringify(a)} differs from the stored offer (${JSON.stringify(b)}); the stored renewal and transfer prices would no longer match`,
+          )
+          .concat(
+            existing.foreign_market ? [`${provider}/${tld}: stored offer has foreign_market`] : [],
+          ),
+      };
+    }
+    warnings.push(
+      `${provider}: the weekly update of the repository maintains this offer; it may replace a hand entry in its next run`,
+    );
+  }
   for (const f of kept) {
     if (existing && existing.price[f] !== undefined) {
       warnings.push(
@@ -314,7 +369,8 @@ export async function buildManualOffer(
       fetched_at: fetchedAt,
       method: 'manual',
       quote,
-      // TODO(owner decision): confidence of manual entries with a verbatim quote; medium for now.
+      // owner decision 2026-11-28: the same value as the other manual offers, medium today;
+      // it follows the methodology if that changes
       confidence: reading.confidence ?? 'medium',
     },
   };

@@ -131,3 +131,34 @@ export const operatorOffer = (tld, method) => ({
   },
   provider_verified: false,
 });
+
+/** A stored INWX offer: EUR net per year, as the weekly update writes it (test values). */
+export const inwxOffer = (tld, price = {}, over = {}) => ({
+  schema_version: 2,
+  provider: 'inwx',
+  tld,
+  currency: 'EUR',
+  vat_included: false,
+  price: {
+    unit: 'year',
+    setup: 0,
+    year1: 1000,
+    year1_regular: 1000,
+    renewal: 1000,
+    transfer_in: 1000,
+    transfer_out: 0,
+    icann_fee_included: null,
+    ...price,
+  },
+  promo: null,
+  evidence: {
+    source_url: 'https://www.inwx.de/de/domain/pricelist',
+    source_endpoint: 'https://www.inwx.de/api/v1/domain/all-prices',
+    fetched_at: '2026-11-20T06:00:00Z',
+    method: 'api',
+    evidence_hash: `sha256:${'0'.repeat(64)}`,
+    confidence: 'high',
+  },
+  provider_verified: false,
+  ...over,
+});

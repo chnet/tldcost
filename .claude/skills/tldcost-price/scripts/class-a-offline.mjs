@@ -16,10 +16,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { REPO_ROOT, providerClass, readJson, repoModule } from './lib.mjs';
+import { REPO_ROOT, csvOnlyRule, providerClass, readJson, repoModule } from './lib.mjs';
 
 /**
- * Proposed product token for runs by skill users, pending owner decision (Q7); the project's own
+ * Proposed product token for runs by skill users, pending an owner decision; the project's own
  * runs use tldcost-bot.
  */
 export const SKILL_USER_AGENT = 'tldcost-skill/0.1.0 (+https://tldcost.io/methodik/)';
@@ -48,6 +48,12 @@ export async function runOffline({ provider, tlds, routes, dataDir, root = REPO_
   const cls = providerClass(provider, dataDir ?? join(root, 'data'));
   if (cls !== 'automatic' && cls !== 'automatic_maintainer_only') {
     throw new Error(`${provider}: class ${cls}; only providers with a scraper adapter run here`);
+  }
+  // never the adapter of a csv_only provider, not even against saved pages (owner decision 2026-11-28)
+  if (csvOnlyRule(provider)) {
+    throw new Error(
+      `${provider}: the skill never runs this adapter; compare the official CSV with inwx-csv.mjs and enter other prices with manual-offer.mjs`,
+    );
   }
   const { ADAPTERS } = await repoModule('scraper/dist/adapters/index.js', root);
   const { HttpClient } = await repoModule('scraper/dist/http.js', root);

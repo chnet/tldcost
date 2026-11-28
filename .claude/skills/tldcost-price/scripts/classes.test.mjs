@@ -86,9 +86,37 @@ describe('classes.json', () => {
     }
   });
 
+  it('pins the CSV-only route of INWX', async () => {
+    assert.deepEqual(classes.csv_only, {
+      inwx: {
+        csv_url: 'https://www.inwx.de/de/domain/pricelist/vat/1/file/csv',
+        fields: ['renewal', 'transfer_in'],
+        manual_fields: ['year1', 'year1_regular', 'promo'],
+      },
+    });
+    // the same official download as the adapter's CSV fallback; the adapter stays maintainer-only
+    const { INWX_CSV } = await repoModule('scraper/dist/adapters/inwx.js');
+    assert.equal(classes.csv_only.inwx.csv_url, INWX_CSV);
+    for (const [id, rule] of Object.entries(classes.csv_only)) {
+      assert.ok(
+        classes.automatic_maintainer_only.includes(id),
+        `${id}: csv_only outside maintainer only`,
+      );
+      assert.ok(
+        !rule.fields.some((f) => rule.manual_fields.includes(f)),
+        `${id}: field in both routes`,
+      );
+      assert.ok(!rule.fields.includes('year1') && !rule.fields.includes('year1_regular'));
+    }
+  });
+
   it('has an allowed source for every manual provider that covers all stored source_urls', () => {
-    assert.deepEqual(Object.keys(classes.sources).sort(), [...classes.manual].sort());
-    for (const id of classes.manual) {
+    assert.deepEqual(
+      Object.keys(classes.sources).sort(),
+      [...classes.manual, ...Object.keys(classes.csv_only)].sort(),
+    );
+    // the manual route of a csv_only provider: its stored source_urls are allowed sources too
+    for (const id of [...classes.manual, ...Object.keys(classes.csv_only)]) {
       const rule = sourceRule(id);
       assert.ok(rule.hosts.length > 0, `${id}: no allowed host`);
       const dir = join(REPO_ROOT, 'data', 'offers', id);

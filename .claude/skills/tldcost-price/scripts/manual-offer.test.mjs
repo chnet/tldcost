@@ -208,7 +208,7 @@ describe('buildManualOffer', () => {
   it('refuses providers of the class "automatic", excluded and unknown providers', async () => {
     const a = await build(base({ provider: 'strato' }));
     assert.match(a.errors[0], /collected automatically/);
-    const m = await build(base({ provider: 'inwx' }));
+    const m = await build(base({ provider: 'netcup' }));
     assert.match(m.errors[0], /collected automatically/);
     const x = await build(base({ provider: 'contabo' }));
     assert.match(x.errors[0], /class excluded/);

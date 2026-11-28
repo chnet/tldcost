@@ -691,7 +691,12 @@ describe('run', () => {
     writeOffer({
       ...offer,
       price: { ...offer.price, renewal: 1290 },
-      evidence: { ...offer.evidence, method: 'manual', fetched_at: '2026-11-30T10:00:00Z' },
+      evidence: {
+        ...offer.evidence,
+        method: 'manual',
+        fetched_at: '2026-11-30T10:00:00Z',
+        confidence: 'medium',
+      },
     });
     expect(validateDir(dir).join('\n')).toMatch(/last entry differs from the offer \(renewal\)/);
     expect((await syncHistory(dir)).written).toHaveLength(1);
@@ -706,7 +711,11 @@ describe('run', () => {
     writeOffer(b);
     await syncHistory(dir);
     const historyA = readFileSync(historyFile(dir, 'reg', 'com'), 'utf8');
-    const later = { method: 'manual' as const, fetched_at: '2026-11-30T10:00:00Z' };
+    const later = {
+      method: 'manual' as const,
+      fetched_at: '2026-11-30T10:00:00Z',
+      confidence: 'medium' as const,
+    };
     // A (first in load order): VAT mode changed; B (after A): renewal changed
     writeOffer({ ...a, vat_included: true, evidence: { ...a.evidence, ...later } });
     writeOffer({
@@ -1465,7 +1474,7 @@ describe('.ai by hand (#28): the adapters keep skipping .ai, a stored manual off
       fetched_at: '2026-11-20T10:00:00Z',
       method: 'manual',
       quote: '.ai 2 Jahre 100,00',
-      confidence: 'high',
+      confidence: 'medium',
     },
     provider_verified: false,
   });

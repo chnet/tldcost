@@ -34,7 +34,7 @@ Tell the person before the first step:
 4. **The class decides the route.** Look the provider up in `classes.json` (below). Never move a provider to another class; that is a reviewed repository change.
 5. **This skill never submits anything.** It does not open issues or pull requests and makes no call to GitHub. The person submits the text or the diff.
 6. **Never set `provider_verified`.** Maintainers set it.
-7. **Same rules for every provider**, including the portal operator's own offer (chnet.domains): the same classes, the same 30 % gate, the same validate-data check and the same output for the pull request or issue. The skill treats the operator's own offer like every other one and never names it; the only provider-specific route is the INWX CSV comparison, which follows its class entry in `classes.json`.
+7. **Same rules for every provider**, including the portal operator's own offer (chnet.domains): the same classes, the same 30 % gate, the same validate-data check and the same output for the pull request or issue. The scripts treat the operator's own offer like every other one and never name it; the only provider-specific route is the INWX CSV comparison, which follows its class entry in `classes.json`.
 8. **Never run the INWX adapter**, not with `class-a-offline.mjs` and not with `npm run scrape` (also not `--dry-run`). For INWX the skill compares only the official CSV download (renewal, transfer); first-year prices and promos go through the manual route.
 
 ## Classes (`classes.json`)

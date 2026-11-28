@@ -284,7 +284,7 @@ function Calculator({ data, L }: BasketCalculatorProps) {
   if (state.basket.length && state.mode === 'transfer')
     texts.set(NOTE_TRANSFER, noteText(L, NOTE_TRANSFER) as string);
   // amounts without a VAT statement carry the provider name's footnote on the amount cell too,
-  // same number, in both views (owner decision 5.2); its text comes with the name's note
+  // same number, in both views (owner decision 2026-11-28, #27); its text comes with the name's note
   const vatTotal = (p: BasketProvider) => p.vatNotStated && p.total !== null;
   const mixVatTotal = result.mix.vatNotStated && result.mix.total !== null;
   const mixVatLine = (l: BasketMixLine) => l.vatNotStated && l.subtotal !== null;

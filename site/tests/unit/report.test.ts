@@ -139,7 +139,7 @@ describe('report-links (docs/pages)', () => {
     expect(run('mail', 'tldcost:repo/', true).url).toBe('https://github.com/chnet/tldcost');
   });
 
-  /** The privacy policy's section on reports as a link node (owner decision 7.2 and 8.2). */
+  /** The privacy policy's section on reports as a link node (owner decision 2026-11-28, #27). */
   const privacyNode = (lang: 'de' | 'en') => ({
     type: 'link',
     url: PRIVACY_REPORTING[lang].path,
@@ -188,7 +188,7 @@ describe('report-links (docs/pages)', () => {
   });
 });
 
-// Owner decision 7.2 and 8.2 („Link ergänzen“): the issue forms link section 7 of the privacy
+// Owner decision 2026-11-28 (#27): the issue forms link section 7 of the privacy
 // policy, at the same URL as the site's report links, and stay valid GitHub issue forms.
 describe('privacy link in the issue forms', () => {
   const FORMS = ['preis-falsch.yml', 'anbieter-vorschlagen.yml'];

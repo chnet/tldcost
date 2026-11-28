@@ -393,7 +393,7 @@ export function buildPayload(data: TldcostData, options: BuildOptions = {}): Sit
         for (const col of PRICE_COLUMNS) if (has(col)) addCellNote(target, col, id);
       }
       // no VAT statement of the provider: every price cell carries the provider name's footnote,
-      // same number, in both views (owner decision 5.2). Values and the lowest-value highlighting
+      // same number, in both views (owner decision 2026-11-28, #27). Values and the lowest-value highlighting
       // stay as they are.
       if (offer.vat_included === null) {
         for (const col of PRICE_COLUMNS)

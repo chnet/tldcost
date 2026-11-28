@@ -1,4 +1,4 @@
-// Owner decision 5.2 („Fußnote an Preiszellen“): every price cell of a provider without a VAT
+// Owner decision 2026-11-28 (#27): every price cell of a provider without a VAT
 // statement carries the footnote of the provider name (no new symbol, same number, same text), in
 // both views, in the price tables (start page, TLD pages) and in the portfolio calculator. Values
 // and the lowest-value highlighting stay. In the fixtures that provider is echo (vat_included null).

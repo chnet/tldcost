@@ -60,8 +60,8 @@ export const REPORT_NOTES = {
 
 /**
  * Section 7 of the privacy policy („Fehler melden“ / „Reporting errors“), linked right after the
- * public-issue note of every GitHub report link and in the issue forms (owner decision 7.2 and
- * 8.2, „Link ergänzen“). Rendered as `lead`, then `text` as the link to `path`, then `end`.
+ * public-issue note of every GitHub report link and in the issue forms (owner decision
+ * 2026-11-28, #27). Rendered as `lead`, then `text` as the link to `path`, then `end`.
  * `path` is the page with the heading id the build gives section 7; tests check that the id exists
  * in the built page and that the issue forms link the same URL on the site origin. lead, text and
  * end are the wording the operator approved (#27).

@@ -134,7 +134,7 @@ test('text pages show the public-repo wording, not the private one', async ({ pa
   }
 });
 
-// Owner decision 7.2 and 8.2 („Link ergänzen“): right after the public-issue note of every report
+// Owner decision 2026-11-28 (#27): right after the public-issue note of every report
 // link, lead + a link to section 7 of the privacy policy + end, in the page language
 // (PRIVACY_REPORTING, the approved wording).
 const sentence = (lang: 'de' | 'en') => {

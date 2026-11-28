@@ -65,7 +65,7 @@ export function reportLinksFor(via, repoPublic = REPO_PUBLIC) {
       if (via === 'github') {
         const notes = REPORT_NOTES[lang];
         // right after the public-issue note: the privacy policy's section on reports (owner
-        // decision 7.2 and 8.2), lead + link + end
+        // decision 2026-11-28, #27), lead + link + end
         const privacy = PRIVACY_REPORTING[lang];
         ctx.insertAfter(node, [
           { type: 'text', value: ` (${notes.privacy} ${privacy.lead}` },

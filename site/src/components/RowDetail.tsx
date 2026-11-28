@@ -65,7 +65,7 @@ export default function RowDetail({
   meta: ProviderMeta | undefined;
   values: Record<string, SortKey>;
   vat: Vat;
-  /** Footnote marker of a price without a VAT statement (owner decision 5.2). */
+  /** Footnote marker of a price without a VAT statement (owner decision 2026-11-28, #27). */
   vatMarks?: ComponentChildren;
 }) {
   const L = useLocale();
@@ -282,7 +282,7 @@ export default function RowDetail({
           <>
             {`${t.reportGithub(t.noGithubHint(REPORT_EMAIL))} ${t.reportPrivacy} ${privacy.lead}`}
             {/* right after the public-issue note: the privacy policy's section on reports
-                (owner decision 7.2 and 8.2) */}
+                (owner decision 2026-11-28, #27) */}
             <a href={privacy.path}>{privacy.text}</a>
             {privacy.end}
           </>

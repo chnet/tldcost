@@ -90,7 +90,7 @@ export const siteDe = {
   },
   pages: {
     /**
-     * At the table of the home page and the TLD pages (owner decisions 1.1 and 1.5, #27): the order
+     * At the table of the home page and the TLD pages (owner decision 2026-11-28, #27): the order
      * sentence, the prevailing offer, then `lead`, `link` (to the methodology) and `end`.
      */
     ranking: {

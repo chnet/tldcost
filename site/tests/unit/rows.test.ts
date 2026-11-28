@@ -145,7 +145,7 @@ describe('buildPayload', () => {
     expect(net?.net.renewal).toBe(stated.net.renewal);
   });
 
-  it('no VAT statement (owner decision 5.2): the name footnote on every price cell, both views', () => {
+  it('no VAT statement (owner decision 2026-11-28, #27): the name footnote on every price cell, both views', () => {
     // money and TCO cells (rows.ts PRICE_COLUMNS)
     const priceCols = ['setup', 'year1', 'year2', 'year3', 'sum_2y', 'sum_3y', 'sum_5y', 'renewal', 'transfer_in', 'transfer_out']; // prettier-ignore
     const none = data.offers
@@ -181,7 +181,7 @@ describe('buildPayload', () => {
     }
   });
 
-  it('the cell marker changes no value and no lowest-value highlighting (owner decision 5.2)', () => {
+  it('the cell marker changes no value and no lowest-value highlighting (owner decision 2026-11-28, #27)', () => {
     const strip = (cells: Record<string, string[]>) =>
       Object.fromEntries(
         Object.entries(cells).map(([c, ids]) => [

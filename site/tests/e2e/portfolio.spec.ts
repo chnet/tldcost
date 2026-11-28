@@ -86,7 +86,7 @@ test('totals per provider equal computeBasket, cheapest first; missing TLD shows
   const last = r.providers.filter((p) => p.total === null).map((p) => p.provider);
   expect((await order(page)).slice(-last.length)).toEqual(last);
   // cheapest mix
-  // the amount, then footnote numbers if any (owner decision 5.2: a mix with a provider without
+  // the amount, then footnote numbers if any (owner decision 2026-11-28, #27: a mix with a provider without
   // VAT statement carries that marker in the gross view)
   await expect(page.locator('tr.tc-mix td[data-col="total"]')).toHaveText(
     new RegExp(`^${eur(r.mix.total ?? 0).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\d*$`),

@@ -332,7 +332,7 @@ function Table({ data, L }: { data: string; L: Locale }) {
     shown.some((id) => COLUMN_BY_ID.get(id)?.paid && v.values[id] === 'paid'),
   );
   const total = rowCount(payload, state.tld);
-  // status line: oldest and newest date of the shown rows (owner decision 1.5, #27)
+  // status line: oldest and newest date of the shown rows (owner decision 2026-11-28, #27)
   const fetched = rows.map((v) => v.row.detail.fetchedAt).sort();
   const oldest = fetched[0];
   const newest = fetched.at(-1);

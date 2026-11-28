@@ -510,7 +510,7 @@ Manual entry (Archiv-Issue 77): manuell im Browser geprüft, 2026-11-15, kein ge
 Open items:
 - **Minimum term/billing conflict for .de:** the .de page states „Mindestlaufzeit 1 Monat“ and monthly price fields. Domain contract Nr. 6 and the price list state „von Jahr zu Jahr“ and „ein Jahr Laufzeit“. The domain contract takes precedence; the statement on the .de page is recorded. Clarify with the rendered price (JS) or with support whether .de can be billed monthly.
 - **Notice period conflict:** three levels are possible: AGB § 4 (4 weeks), domain contract Nr. 5 (1 month to the end of the month, probably concerns the framework contract) and domain contract Nr. 7 or the TLD page (before the renewal date, „1 Tag(e)“). For the domain, Nr. 7 is authoritative (more specific contract). The interpretation should be checked before publication.
-- The page loads the standard prices (registration, renewal, transfer per TLD) via JS. Hero prices are in the HTML or JSON-LD. The adapter needs a public price endpoint or a CSV (per the concept "Reseller-API/Preisliste", not searched for).
+- Resolved: the page loads the standard prices (registration, renewal, transfer per TLD) via JS, from the public JSON endpoint https://www.inwx.de/api/v1/domain/all-prices. The adapter `inwx` reads that endpoint, with the official CSV download as fallback (see "Price source" below).
 - Gross/net of the hero prices is not labeled explicitly. Arithmetically, 5,02 € = 4,22 € × 1,19. This is an indication of gross, but not proof.
 - Credit card as payment method: unknown. Free SSL: unknown.
 
@@ -526,6 +526,19 @@ Whois privacy price (Archiv-Issue 124, `feature_costs.whois_privacy`):
 - Term, from the API: one static request to https://www.inwx.de/api/v1/domain/all-prices on 2026-11-24T07:44:38Z as `tldcost-bot`, response 200 `application/json`, sha256 `785a651a79830a9a0998dcdf84142c3dfad805d0d57c2b60b890f12206b93d9b`. The .ai row: `"createPrice": 100, "transferPrice": 100, "renewalPrice": 100, … "createPeriod": 2, "transferPeriod": 2, "renewalPeriod": 2, "restorePeriod": 2, "vat": 0`. The price is net per year; registration and renewal are each for 2 years.
 - Data (net, `vat_included: false` like all INWX offers): `year1` 200,00 € with `term_years: 2`, `renewal` 200,00 € with `renewal_term_years: 2` (the term from `renewalPeriod`). Transfer was not checked: `transfer_in: null`. `transfer_out: 0` as for all INWX offers (domain contract Nr. 3).
 - No `features`: the whois privacy quote above covers 16 other TLDs, not .ai.
+
+Price source, JSON endpoint vs. CSV download (owner decision 2026-11-28):
+- The adapter `inwx` keeps reading the JSON endpoint https://www.inwx.de/api/v1/domain/all-prices, which the price list page loads. The official CSV download https://www.inwx.de/de/domain/pricelist/vat/1/file/csv stays its fallback only.
+- Reason: the CSV lacks fields the offer format needs for first-year prices:
+  - no separate regular registration price: active promo prices appear in the column „Neu-Registrierung“ without any marking;
+  - no promo start or end date and no promo limit;
+  - no currency column (the CSV path writes EUR without a check).
+- Checked against the CSV of 2026-11-28: one request at 2026-11-28T05:35:01Z as `tldcost-bot/0.1.0`, response 200 `text/csv`, sha256 `83037983f1bc92d070e9e27a39791c5cca92b95c6f5e4d55721fba8232b16705`, 2,235 TLD rows, same 13 columns as before.
+  - For six TLDs with an active promo (.app, .cloud, .dev, .info, .io, .shop), „Neu-Registrierung“ equals the promo price, not the regular price.
+  - Of the 19 one-year TLDs on file, a CSV-only run would write 7 and block 12 (registration ≠ renewal).
+  - Two of the 12 have no promo: .de (registration 5.02, renewal 3.91) and .co (24.00 and 48.00). The CSV cannot tell these regular prices apart from an unmarked promo.
+- Same in both sources: renewal („Verlängerung“), transfer („Providerwechsel“ with its period), the registration and renewal terms, whois privacy, and the net price mode.
+- The price skill in this repository (`.claude/skills/tldcost-price/`) never runs the adapter `inwx`. It uses the official CSV only to check `renewal` and `transfer_in` against the stored offers; it writes no price from the CSV and reads no first-year price from it. First-year prices and promos are entered by hand, each with a verbatim quote from an INWX page.
 
 ## IONOS (`ionos`)
 

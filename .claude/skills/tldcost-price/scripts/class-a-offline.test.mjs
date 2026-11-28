@@ -64,7 +64,7 @@ describe('runOffline', () => {
 
   it('sends its own user-run User-Agent, never tldcost-bot, in the form the client accepts', async () => {
     const { assertUserAgent, productToken } = await repoModule('scraper/dist/http.js');
-    assert.equal(SKILL_USER_AGENT, 'tldcost-skill/0.1.0 (+https://tldcost.io/methodik/#user-run)');
+    assert.equal(SKILL_USER_AGENT, 'tldcost-skill/0.1.0-user-run (+https://tldcost.io/methodik/)');
     assert.doesNotThrow(() => assertUserAgent(SKILL_USER_AGENT));
     assert.equal(productToken(SKILL_USER_AGENT), 'tldcost-skill');
     assert.ok(!SKILL_USER_AGENT.includes('tldcost-bot'));

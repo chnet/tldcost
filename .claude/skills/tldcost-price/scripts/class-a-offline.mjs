@@ -25,9 +25,9 @@ export const SKILL_VERSION = '0.1.0';
  * User-Agent for runs by skill users (owner decision 2026-11-28): its own product token
  * `tldcost-skill`, marked as a user run, never `tldcost-bot` (the project's own runs). The repository
  * client accepts only "name/version (+https://project-url)", so the mark `user-run` is part of the
- * project link. The skill sends no live request today; only the offline run uses it.
+ * version. The skill sends no live request today; only the offline run uses it.
  */
-export const SKILL_USER_AGENT = `tldcost-skill/${SKILL_VERSION} (+https://tldcost.io/methodik/#user-run)`;
+export const SKILL_USER_AGENT = `tldcost-skill/${SKILL_VERSION}-user-run (+https://tldcost.io/methodik/)`;
 
 /** fetch stand-in that serves only the routes; it never reaches the network. */
 export function offlineFetch(routes, root = REPO_ROOT) {

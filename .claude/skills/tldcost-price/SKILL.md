@@ -124,7 +124,7 @@ node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato 
 
 This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository.
 
-**User-Agent for runs by skill users** (owner decision 2026-11-28): its own product token `tldcost-skill`, marked `user-run`, never `tldcost-bot`, which stays for the project's own runs (`SKILL_USER_AGENT` in `scripts/class-a-offline.mjs`). The skill makes no live request today, so the token is only defined, not sent to any provider.
+**User-Agent for runs by skill users** (owner decision 2026-11-28): `tldcost-skill/0.1.0-user-run (+https://tldcost.io/methodik/)`: its own product token `tldcost-skill`, marked `user-run`, never `tldcost-bot`, which stays for the project's own runs (`SKILL_USER_AGENT` in `scripts/class-a-offline.mjs`). The skill makes no live request today, so the token is only defined, not sent to any provider.
 
 ## Installing (Claude Code)
 

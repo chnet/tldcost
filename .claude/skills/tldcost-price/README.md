@@ -16,7 +16,7 @@ The skill instructions for Claude are in [SKILL.md](SKILL.md). These notes are f
 - **Same gate and the same output for every provider**, the operator's own offer (chnet.domains) included. The scripts have no code path for a single provider; `classes.test.mjs` checks that they never name the operator's offer.
 - **Contributor statement:** the issue form and the pull request template ask for a statement that a contribution holds facts only and is published under CC BY 4.0, like the rest of `data/`.
 - **Usage notice:** people follow the provider's robots.txt and terms and run the skill under their own responsibility; the skill enforces its hard rules (`SKILL.md`).
-- **User-Agent:** runs by skill users identify as `tldcost-skill` with the mark `user-run`, never as `tldcost-bot` (`SKILL_USER_AGENT`). The skill sends no live request today.
+- **User-Agent:** runs by skill users identify as `tldcost-skill/0.1.0-user-run (+https://tldcost.io/methodik/)`: the product token `tldcost-skill` with the mark `user-run`, never `tldcost-bot` (`SKILL_USER_AGENT`). The skill sends no live request today.
 - **Provider scope:**
   - Hand-read prices are allowed for the providers of the class `manual`, with a verbatim quote, the URL, the date and a maintainer review. For Amazon Route 53 only single price facts with a link to the source, no AWS text or layout (`docs/research/providers.md`, Amazon Route 53).
   - INWX, netcup and Porkbun stay maintainer-only until maintainers have recorded the terms check for automated access in `docs/research/providers.md`.

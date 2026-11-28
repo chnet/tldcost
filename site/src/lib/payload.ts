@@ -132,6 +132,13 @@ export interface RowBadges {
   verified: boolean;
 }
 
+/**
+ * Footnote of a provider without a VAT statement (vat_included null): at the provider name and,
+ * with the same number, on every price cell in both views (owner decision 5.2, „Fußnote an
+ * Preiszellen“). Here, not only in rows.ts, because the table component needs it in the browser.
+ */
+export const NOTE_VAT_NOT_STATED = 'vat-not-stated';
+
 export interface PayloadRow {
   /** `<providerId>/<tld>` */
   key: string;

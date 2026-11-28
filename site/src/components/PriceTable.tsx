@@ -24,7 +24,7 @@ import {
   type ColumnDef,
 } from '../lib/columns';
 import { filterValueText, keepVisible, type Filter } from '../lib/filters';
-import type { PayloadRow, SitePayload } from '../lib/payload';
+import { NOTE_VAT_NOT_STATED, type PayloadRow, type SitePayload } from '../lib/payload';
 import type { SortKey } from '../lib/sort';
 import {
   canonicalCols,
@@ -563,6 +563,15 @@ function Table({ data, L }: { data: string; L: Locale }) {
                           meta={meta}
                           values={view.values}
                           vat={state.vat}
+                          vatMarks={
+                            <Marks
+                              L={L}
+                              ids={cellNotes(view.row, 'year1', state.vat).filter(
+                                (id) => id === NOTE_VAT_NOT_STATED,
+                              )}
+                              numbers={notes}
+                            />
+                          }
                         />
                       </td>
                     </tr>

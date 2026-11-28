@@ -6,7 +6,7 @@
 // Archiv-Issue 51),
 // the evidence, and at the end the tc-source line: source link, fetch date,
 // "Fehler melden". Display only: nothing here feeds into sorting.
-import { Fragment } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocale } from '../i18n/context';
 import type { Locale } from '../i18n/de';
@@ -59,11 +59,14 @@ export default function RowDetail({
   meta,
   values,
   vat,
+  vatMarks,
 }: {
   row: PayloadRow;
   meta: ProviderMeta | undefined;
   values: Record<string, SortKey>;
   vat: Vat;
+  /** Footnote marker of a price without a VAT statement (owner decision 5.2). */
+  vatMarks?: ComponentChildren;
 }) {
   const L = useLocale();
   const t = L.m.detail;
@@ -131,6 +134,7 @@ export default function RowDetail({
                   <span class="tc-code">
                     {L.f.eur(regular)} {mode}
                     {typeof regularMonth === 'number' && `, ${formatPerMonth(L, regularMonth)}`}
+                    {vatMarks}
                   </span>
                 </Pair>
               )}

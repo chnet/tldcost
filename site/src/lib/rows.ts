@@ -27,6 +27,7 @@ import type {
   RowDetail,
   SitePayload,
 } from './payload';
+import { NOTE_VAT_NOT_STATED } from './payload';
 import { rowHistory, type HistoryAmounts } from './price-history';
 import { compareIds, type SortKey } from './sort';
 
@@ -57,7 +58,7 @@ export function countryName(code: string, lang: 'de' | 'en' = 'de'): string {
   }
 }
 
-export const NOTE_VAT_NOT_STATED = 'vat-not-stated';
+export { NOTE_VAT_NOT_STATED };
 export const NOTE_MONTHLY = 'unit-month';
 export const noteVatNet = (rate: number) => `vat-net-${rate}`;
 export const noteVatGross = (rate: number) => `vat-gross-${rate}`;
@@ -390,6 +391,13 @@ export function buildPayload(data: TldcostData, options: BuildOptions = {}): Sit
             ? L.s.notes.foreignMarket(market as string, date, pct(rate))
             : L.s.notes.foreignMarketNet(market as string, date);
         for (const col of PRICE_COLUMNS) if (has(col)) addCellNote(target, col, id);
+      }
+      // no VAT statement of the provider: every price cell carries the provider name's footnote,
+      // same number, in both views (owner decision 5.2). Values and the lowest-value highlighting
+      // stay as they are.
+      if (offer.vat_included === null) {
+        for (const col of PRICE_COLUMNS)
+          if (has(col)) addCellNote(target, col, NOTE_VAT_NOT_STATED);
       }
       // net prices of the provider, shown gross: VAT was added (only in gross mode; for another
       // market's prices the market note says so)

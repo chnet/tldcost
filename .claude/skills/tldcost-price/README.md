@@ -13,7 +13,7 @@ The skill instructions for Claude are in [SKILL.md](SKILL.md). These notes are f
 - **Maintainer review:** a maintainer reviews every record that comes from outside the project, not only changes above 30 %.
   - Prices of providers with an adapter are fetched again by the project's own weekly run before they are published.
   - A hand-read price is checked against its verbatim quote, its URL and its date.
-- **Same gate and the same output for every provider**, the operator's own offer (chnet.domains) included. The scripts have no code path for a single provider; `classes.test.mjs` checks that they never name the operator's offer.
+- **Same gate and the same output for every provider**, the operator's own offer (chnet.domains) included. The scripts treat the operator's own offer like every other one and never name it; the only provider-specific script is the INWX CSV comparison, which follows the INWX entry in classes.json.
 - **Contributor statement:** the issue form and the pull request template ask for a statement that a contribution holds facts only and is published under CC BY 4.0, like the rest of `data/`.
 - **Usage notice:** people follow the provider's robots.txt and terms and run the skill under their own responsibility; the skill enforces its hard rules (`SKILL.md`).
 - **User-Agent:** runs by skill users identify as `tldcost-skill/0.1.0-user-run (+https://tldcost.io/methodik/)`: the product token `tldcost-skill` with the mark `user-run`, never `tldcost-bot` (`SKILL_USER_AGENT`). The skill sends no live request today.

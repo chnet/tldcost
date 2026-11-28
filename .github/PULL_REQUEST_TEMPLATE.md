@@ -28,6 +28,10 @@ Closes #
 - [ ] Gross/net is right (`vat_included`).
 - [ ] Promotional prices: `year1` with the promotion, `year1_regular` without, conditions in `promo.conditions`.
 
+## Contributor statement (required for changes in `data/`)
+
+- [ ] I contribute facts only (prices, contract terms and their public source). I agree that my contribution is published under CC BY 4.0 as part of the tldcost data.
+
 ## Connection to the provider (required for changes in `data/`)
 
 - [ ] I have no connection to any affected provider.

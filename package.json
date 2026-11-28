@@ -27,7 +27,7 @@
     "history:sync": "npm run build -w @tldcost/scraper && node scraper/dist/history-cli.js",
     "validate": "npm run lint && npm run format:check && npm run typecheck && npm run validate:data",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",
-    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\" \".claude/skills/**/*.test.mjs\"",
     "check:data-protection": "node scripts/check-data-protection.mjs",
     "prepare": "husky || true"
   },

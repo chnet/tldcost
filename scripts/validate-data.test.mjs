@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
   makeValidators,
+  MANUAL_CONFIDENCE,
   offerPriceState,
   PAYABLE_FEATURES,
   QUOTE_EXEMPT,
@@ -384,6 +385,27 @@ test('evidence.quote: hand-entered offers with a multi-year term need it, never 
     f.some((x) => /evidence\/quote.*500 characters/.test(x)),
     `quote longer than 500 characters: ${f}`,
   );
+});
+
+test('evidence.confidence: a hand-entered offer is at most medium', () => {
+  const MSG = 'is not allowed for method manual (at most medium)';
+  const withEvidence = (method, confidence) =>
+    validateDir(
+      withOffer((o) => Object.assign(o.evidence, { method, confidence })),
+      V,
+    );
+  // manual with medium or low: valid
+  for (const c of ['medium', 'low']) assert.deepEqual(withEvidence('manual', c), [], c);
+  // manual with high: one finding that names the value
+  const f = withEvidence('manual', 'high');
+  assert.equal(f.length, 1, String(f));
+  assert.ok(f[0].includes(`evidence.confidence high ${MSG}`), f[0]);
+  // scrape and api keep all three values
+  for (const m of ['scrape', 'api']) {
+    for (const c of ['high', 'medium', 'low'])
+      assert.deepEqual(withEvidence(m, c), [], `${m}/${c}`);
+  }
+  assert.deepEqual([...MANUAL_CONFIDENCE].sort(), ['low', 'medium']);
 });
 
 test('evidence.quote exceptions in data/: exactly the listed offers, each with its fetched_at (#28)', () => {

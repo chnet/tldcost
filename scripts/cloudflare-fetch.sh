@@ -7,10 +7,12 @@
 #   CLOUDFLARE_REGISTRAR_TOKEN=… CLOUDFLARE_REGISTRAR_ACCOUNT_ID=… \
 #     bash scripts/cloudflare-fetch.sh data/offers/cloudflare "$RUNNER_TEMP/cloudflare-checks.json"
 #
-# Per stored offer file <tld>.json: one POST domain-check for a random name that is very likely free
+# Per stored offer file <tld>.json (except .ai, which the adapter skips: 2-year minimum term, entered
+# by hand): one POST domain-check for a random name that is very likely free
 # ("It is a read-only operation — it does not create, modify, or reserve any domains"), at least
 # one second apart. The URL (with the account ID) and the Authorization header reach curl through
-# its config on stdin, so neither appears in the process list. Redirects are not followed.
+# its config on stdin, so neither appears in the process list; the leak check reads them through a
+# process substitution, not from its arguments either. Redirects are not followed.
 #
 # Output (JSON): {"schema_version": 1, "checks": [{tld, name, fetched_at, status, body_base64}]}.
 # status 0 = the request failed (no response). The raw body is kept as base64, so the scraper can
@@ -41,6 +43,7 @@ for file in "$dir"/*.json; do
   [ -e "$file" ] || continue
   tld=$(basename "$file" .json)
   [[ "$tld" =~ ^[a-z0-9-]+$ ]] || fail "unexpected offer file name: $(basename "$file")"
+  [ "$tld" = ai ] && continue
   tlds+=("$tld")
 done
 [ "${#tlds[@]}" -gt 0 ] || fail "no offer files in $dir"
@@ -79,12 +82,11 @@ for tld in "${tlds[@]}"; do
     '{tld: $tld, name: $name, fetched_at: $at, status: $status, body_base64: $b64}' >> "$entries"
 done
 
-# Leak check before anything leaves this script: neither value may appear in a response.
-for value in "$token" "$account"; do
-  if grep -rqF -- "$value" "$work"; then
-    fail "a response contains a Cloudflare secret: nothing written"
-  fi
-done
+# Leak check before anything leaves this script: neither value may appear in a response. The values
+# reach grep as a pattern file (printf is a builtin), not as arguments.
+if grep -rqF -f <(printf '%s\n' "$token" "$account") "$work"; then
+  fail "a response contains a Cloudflare secret: nothing written"
+fi
 
 jq -s '{schema_version: 1, checks: .}' "$entries" > "$work/out.json"
 mv "$work/out.json" "$out"

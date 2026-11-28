@@ -13,9 +13,11 @@
 # environment 'cloudflare-prices' (secrets; the environment allows deployments from main only):
 #   CLOUDFLARE_REGISTRAR_TOKEN       API token
 #   CLOUDFLARE_REGISTRAR_ACCOUNT_ID  account ID (part of the API path; never printed)
-# cloudflare-fetch runs on main only, scheduled or manual; a manual run with dry_run writes nothing,
-# so the first run can be a dry run. Without its file (other refs, the job failed) the scraper
-# reports the Cloudflare TLDs as failed and leaves their data untouched. No pull_request trigger.
+# The repository variable CLOUDFLARE_PRICES switches the job: unset = never, "dry-run" = only manual
+# runs with dry_run (nothing is written or pushed), "on" = every run on main. It is set to "on" only
+# after a dry run has passed. When the job was skipped, the Cloudflare offers stay unchanged; when it
+# was meant to run but failed, the scraper reports the Cloudflare TLDs as failed and leaves their
+# data untouched. No pull_request trigger.
 name: Update data
 
 on:
@@ -40,7 +42,9 @@ concurrency:
 jobs:
   cloudflare-fetch:
     # main only, as a second guard: the environment allows deployments from main only
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' && (vars.CLOUDFLARE_PRICES == 'on' ||
+      (vars.CLOUDFLARE_PRICES == 'dry-run' && inputs.dry_run == true))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: cloudflare-prices
@@ -76,8 +80,8 @@ jobs:
 
   update:
     needs: cloudflare-fetch
-    # also when cloudflare-fetch was skipped (another ref) or failed: the other providers are
-    # updated, and the missing file shows up as failed Cloudflare TLDs
+    # also when cloudflare-fetch was skipped (switch off, another ref) or failed: the other providers
+    # are updated, and a failed fetch shows up as failed Cloudflare TLDs
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -124,12 +128,16 @@ jobs:
 
       # Exit 0 = ok, 1 = violations/failures (report written) or crash (no report), 2 = usage (no report).
       # The report path must be absolute: npm -w runs the script with cwd scraper/.
+      # CLOUDFLARE_CHECKS_FILE is set whenever the Cloudflare checks were meant to run: after a failed
+      # job the file is missing, so the cloudflare adapter fails closed. Skipped: offers unchanged.
       - name: Scrape
         id: scrape
         env:
-          # missing when cloudflare-fetch did not succeed: the adapter then fails closed
-          CLOUDFLARE_CHECKS_FILE: ${{ runner.temp }}/cloudflare/cloudflare-checks.json
+          CLOUDFLARE_RESULT: ${{ needs.cloudflare-fetch.result }}
         run: |
+          if [ "$CLOUDFLARE_RESULT" != "skipped" ]; then
+            export CLOUDFLARE_CHECKS_FILE="$RUNNER_TEMP/cloudflare/cloudflare-checks.json"
+          fi
           args=(--report "$RUNNER_TEMP/scrape-report.json")
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           set +e

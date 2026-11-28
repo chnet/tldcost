@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import {
   createCloudflareAdapter,
   parseChecks,
   readChecksFromEnv,
+  STORED_TLDS,
   type Check,
 } from '../src/adapters/cloudflare.js';
 import { evidenceHash } from '../src/evidence.js';
@@ -34,7 +35,7 @@ const check = (tld: string, body: string, over: Partial<Check> = {}): Check => (
 const file = (checks: unknown[], over: Record<string, unknown> = {}) =>
   new TextEncoder().encode(JSON.stringify({ schema_version: 1, checks, ...over }));
 
-const fetchWith = (raw: Uint8Array | undefined, tlds: readonly string[] = ['com']) =>
+const fetchWith = (raw: Uint8Array | 'missing' | undefined, tlds: readonly string[] = ['com']) =>
   createCloudflareAdapter(() => raw).fetch(ctxFor(testHttp({}).http, tlds));
 
 const domainBody = (domain: Record<string, unknown>, envelope: Record<string, unknown> = {}) =>
@@ -236,14 +237,27 @@ describe('cloudflare adapter', () => {
     });
   });
 
-  it('without the checks file: every stored TLD failed, nothing else', async () => {
+  it('checks not meant to run (variable unset): empty result, stored offers unchanged', async () => {
     const result = await fetchWith(undefined, ['com', 'net', 'ai', 'de']);
+    expect(result).toEqual({ offers: [], notOffered: [], skipped: [], failed: [], warnings: [] });
+  });
+
+  it('checks meant to run but the file is missing: every stored TLD failed, nothing else', async () => {
+    const result = await fetchWith('missing', ['com', 'net', 'ai', 'de']);
     expect(result.offers).toEqual([]);
     expect(result.failed).toEqual([
-      { tld: 'com', reason: expect.stringMatching(/no domain-check results/) },
-      { tld: 'net', reason: expect.stringMatching(/no domain-check results/) },
+      { tld: 'com', reason: expect.stringMatching(/no domain-check results .*failed/) },
+      { tld: 'net', reason: expect.stringMatching(/no domain-check results .*failed/) },
     ]);
     expect(result.skipped.map((s) => s.tld)).toEqual(['ai', 'de']);
+  });
+
+  it('knows exactly the TLDs with a stored offer file', () => {
+    const files = readdirSync(new URL('../../data/offers/cloudflare/', import.meta.url))
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => f.slice(0, -'.json'.length))
+      .sort();
+    expect([...STORED_TLDS].sort()).toEqual(files);
   });
 });
 
@@ -289,10 +303,10 @@ describe('readChecksFromEnv and the registered adapter', () => {
     }
   };
 
-  it('is undefined when the variable is unset or the file is missing', async () => {
+  it('is undefined when the variable is unset, "missing" when the file is', async () => {
     await withEnv('', () => expect(readChecksFromEnv()).toBeUndefined());
     await withEnv(join(tmpdir(), 'no-such-dir', 'checks.json'), () =>
-      expect(readChecksFromEnv()).toBeUndefined(),
+      expect(readChecksFromEnv()).toBe('missing'),
     );
   });
 

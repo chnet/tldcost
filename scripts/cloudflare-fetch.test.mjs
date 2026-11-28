@@ -42,6 +42,25 @@ case "$STUB_MODE" in
 esac
 `.replace('${ACCOUNT}', ACCOUNT);
 
+// Every other external command of the script gets a wrapper that logs its argv, then runs the real
+// one: no called process may get a secret as an argument.
+const WRAPPED = [
+  'basename',
+  'mktemp',
+  'rm',
+  'openssl',
+  'date',
+  'base64',
+  'tr',
+  'jq',
+  'grep',
+  'mv',
+  'sleep',
+];
+const real = (cmd) =>
+  spawnSync('bash', ['-c', `command -v ${cmd}`], { encoding: 'utf8' }).stdout.trim();
+const REAL = Object.fromEntries(WRAPPED.map((c) => [c, real(c)]));
+
 function setup(tlds = ['com', 'net']) {
   const root = mkdtempSync(join(tmpdir(), 'cloudflare-fetch-'));
   const bin = join(root, 'bin');
@@ -50,6 +69,11 @@ function setup(tlds = ['com', 'net']) {
   for (const d of [bin, offers, log]) mkdirSync(d);
   writeFileSync(join(bin, 'curl'), STUB);
   chmodSync(join(bin, 'curl'), 0o755);
+  for (const cmd of WRAPPED) {
+    const wrapper = `#!/usr/bin/env bash\nprintf '%s %s\\n' ${cmd} "$*" >> "$STUB_LOG/argv"\nexec ${REAL[cmd]} "$@"\n`;
+    writeFileSync(join(bin, cmd), wrapper);
+    chmodSync(join(bin, cmd), 0o755);
+  }
   for (const t of tlds) writeFileSync(join(offers, `${t}.json`), '{}');
   return { root, bin, offers, log, out: join(root, 'checks.json') };
 }
@@ -93,8 +117,13 @@ test('one POST per offer file; raw responses as base64; secrets only in the stdi
     assert.equal(body.result.domains[0].name, c.name);
   }
   assert.notEqual(out.checks[0].name.split('.')[0], out.checks[1].name.split('.')[0]);
-  // the token and the account ID: in curl's stdin config only, never in argv, output or file
+  // the token and the account ID: in curl's stdin config only, never in the argv of any process
+  // (curl, grep, jq, …), the output or the file
   const argv = read(join(s.log, 'argv'));
+  for (const cmd of ['grep', 'jq', 'openssl', 'base64', 'date', 'mktemp', 'mv']) {
+    assert.match(argv, new RegExp(`^${cmd} `, 'm'), `${cmd} not called through its wrapper`);
+  }
+  assert.match(argv, /^grep -rqF -f \/dev\/fd\/\d+ /m);
   assert.match(argv, /--request POST/);
   assert.match(argv, /--proto =https/);
   assert.doesNotMatch(argv, /--location|-L\b/);
@@ -165,4 +194,16 @@ test('refuses an empty offer directory and odd file names', () => {
   assert.match(runScript(empty).stderr, /no offer files/);
   const odd = setup(['Com']);
   assert.match(runScript(odd).stderr, /unexpected offer file name: Com\.json/);
+});
+
+test('skips .ai (the adapter does not use it): no request for it', () => {
+  const s = setup(['ai', 'com']);
+  const r = runScript(s);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(readFileSync(s.out, 'utf8'));
+  assert.deepEqual(
+    out.checks.map((c) => c.tld),
+    ['com'],
+  );
+  assert.doesNotMatch(read(join(s.log, 'argv')), /\.ai"/);
 });

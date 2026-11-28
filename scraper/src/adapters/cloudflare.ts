@@ -5,9 +5,11 @@
 // domain-check per stored offer for a random name that is very likely free. It hands the raw
 // responses over as a file: CLOUDFLARE_CHECKS_FILE.
 //
-// Without that file (local runs, pull requests, the job skipped or failed) the adapter fails
-// closed: every stored TLD is reported as failed, nothing is written, the other providers run on.
-// A file that exists but is not valid throws, so the provider is reported as failed.
+// Without CLOUDFLARE_CHECKS_FILE (local runs, the switch CLOUDFLARE_PRICES off, a run off main) the
+// adapter returns an empty result: the stored offers stay as they are. When the variable is set but
+// the file is missing (the job failed), it fails closed: every stored TLD is reported as failed and
+// nothing is written; the other providers run on. A file that is not valid throws, so the provider
+// is reported as failed.
 //
 // Fail closed per TLD as well: no result for the TLD, an HTTP status other than 2xx, success false,
 // registrable false, a tier other than "standard", no pricing, a currency other than USD, or an
@@ -68,8 +70,11 @@ export interface Check {
   body_base64: string;
 }
 
-/** Reads the checks file; undefined when there is none (variable unset or file missing). */
-export type ChecksReader = () => Uint8Array | undefined;
+/**
+ * Reads the checks file: undefined when the checks were not meant to run (variable unset),
+ * 'missing' when they were but the file is not there (the fetch job failed).
+ */
+export type ChecksReader = () => Uint8Array | 'missing' | undefined;
 
 export const readChecksFromEnv: ChecksReader = () => {
   const path = process.env[CLOUDFLARE_CHECKS_ENV];
@@ -77,7 +82,7 @@ export const readChecksFromEnv: ChecksReader = () => {
   try {
     return readFileSync(path);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
     throw err;
   }
 };
@@ -191,8 +196,9 @@ export function createCloudflareAdapter(readChecks: ChecksReader): Adapter {
     id: 'cloudflare',
     async fetch(ctx: AdapterContext): Promise<AdapterResult> {
       const raw = readChecks();
-      const checks = raw && parseChecks(Buffer.from(raw).toString('utf8'));
       const result = newResult();
+      if (raw === undefined) return result;
+      const checks = raw === 'missing' ? undefined : parseChecks(Buffer.from(raw).toString('utf8'));
       for (const tld of ctx.tlds) {
         if (!STORED_TLDS.has(tld)) {
           result.skipped.push({ tld, reason: 'no stored offer (a new TLD needs a manual check)' });
@@ -208,7 +214,7 @@ export function createCloudflareAdapter(readChecks: ChecksReader): Adapter {
         if (!checks) {
           result.failed.push({
             tld,
-            reason: `no domain-check results (${CLOUDFLARE_CHECKS_ENV}: job cloudflare-fetch did not run or failed)`,
+            reason: `no domain-check results (${CLOUDFLARE_CHECKS_ENV} missing: job cloudflare-fetch failed)`,
           });
           continue;
         }

@@ -18,7 +18,9 @@ Options: `--dry-run`, `--only <ids>`, `--no-fx`, `--tlds <list>` (default: the 2
 `--user-agent <ua>` (or `TLDCOST_USER_AGENT`). No secrets are needed: the `cloudflare` adapter reads
 the domain-check responses from the file `CLOUDFLARE_CHECKS_FILE`, which the workflow job
 `cloudflare-fetch` writes with `scripts/cloudflare-fetch.sh` (the only place with the Cloudflare
-token). Without that file the adapter reports its TLDs as failed.
+token; switched by the repository variable `CLOUDFLARE_PRICES`). Without the variable the stored
+offers stay unchanged; with the variable but without the file (the job failed) the adapter reports its
+TLDs as failed.
 
 Exit code `1` = at least one `gate` violation (a price jump on stored data needs a human); `2` = bad
 usage; otherwise `0`. Everything else leaves the stored data untouched and is only reported: offers
@@ -37,7 +39,7 @@ and no file) the run crashed.
 - No cookies, no credentials, no login, no bot-protection workarounds. Redirects are followed
   manually (at most 3), with a `robots.txt` check for the target. 429/503 back off (Retry-After,
   at most 2 retries, never longer than 120 s).
-- A run sends about 68 requests (plus 15 Cloudflare checks in the job `cloudflare-fetch`): ALL-INKL 2, checkdomain 3 (+1 per TLD whose promo hint in the domain data does not match), chnet.domains 2, DomainFactory 2, Hetzner 2, IONOS 2, INWX 2 (+1 with the CSV fallback), netcup 22, one.com 2, Porkbun 2, STRATO 23, united-domains 2, ECB 2.
+- A run sends about 68 requests (plus 14 Cloudflare checks in the job `cloudflare-fetch`, one per stored offer except `.ai`): ALL-INKL 2, checkdomain 3 (+1 per TLD whose promo hint in the domain data does not match), chnet.domains 2, DomainFactory 2, Hetzner 2, IONOS 2, INWX 2 (+1 with the CSV fallback), netcup 22, one.com 2, Porkbun 2, STRATO 23, united-domains 2, ECB 2.
 
 ## Adapters
 

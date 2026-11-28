@@ -86,8 +86,9 @@ export const de = {
     },
     bestSample: 'hervorgehoben',
     bestLegend: {
-      all: 'Niedrigster Wert in dieser Spalte unter allen Anbietern der Endung.',
-      filtered: 'Niedrigster Wert in dieser Spalte unter den gefilterten Anbietern.',
+      all: 'Niedrigster Wert in dieser Spalte unter allen erfassten Anbietern der Endung. Die Auswahl der Anbieter ist nicht vollständig.',
+      filtered:
+        'Niedrigster Wert in dieser Spalte unter den gefilterten Anbietern. Die Auswahl der Anbieter ist nicht vollständig.',
     },
     /**
      * Shown when a cell says „kostenpflichtig“ (Archiv-Issue 124); plain text, no badge. `yes` explains „ja“
@@ -121,7 +122,8 @@ export const de = {
       filters: string[];
       sort: string;
       vat: 'gross' | 'net';
-      asOf: string | null;
+      /** Formatted dates of the shown rows; one date when both are the same. */
+      asOf: { oldest: string; newest: string } | null;
       best: 'all' | 'filtered' | null;
     }) =>
       (p.filtered ? `${p.shown} von ${p.total} Anbietern` : `${p.shown} Anbieter`) +
@@ -130,12 +132,16 @@ export const de = {
       ` · sortiert nach ${p.sort} · Preise ` +
       (p.vat === 'gross' ? 'brutto inkl. USt.' : 'netto ohne USt.') +
       ' in €' +
-      (p.asOf ? ` · Datenstand ${p.asOf}` : '') +
+      (p.asOf
+        ? p.asOf.oldest === p.asOf.newest
+          ? ` · Datenstand ${p.asOf.newest}`
+          : ` · Datenstand vom ${p.asOf.oldest} bis ${p.asOf.newest}`
+        : '') +
       (p.best
         ? ` · hervorgehoben: ${
             p.best === 'filtered'
-              ? 'niedrigster Wert unter den gefilterten Anbietern'
-              : 'niedrigster Wert je Spalte'
+              ? 'niedrigster Wert unter den gefilterten Anbietern (Auswahl nicht vollständig)'
+              : 'niedrigster Wert je Spalte unter den erfassten Anbietern (Auswahl nicht vollständig)'
           }`
         : ''),
     activeFilters: 'Aktive Filter',
@@ -270,8 +276,9 @@ export const de = {
       regularFromRenewal:
         'Regulärer Preis im 1. Jahr nicht angegeben; gerechnet mit dem Verlängerungspreis.',
       mix:
-        'Je Endung der günstigste Anbieter (bei Gleichstand alle). Das bedeutet mehrere ' +
-        'Kundenkonten; Aufwand für Umzug und Verwaltung ist nicht eingerechnet.',
+        'Je Endung der günstigste erfasste Anbieter (bei Gleichstand alle). Das bedeutet mehrere ' +
+        'Kundenkonten; Aufwand für Umzug und Verwaltung ist nicht eingerechnet. Die Auswahl der ' +
+        'Anbieter ist nicht vollständig.',
       fx: (currency: string, date: string, rate: string) =>
         `Umgerechnet aus ${currency} zum EZB-Referenzkurs vom ${date} ` +
         `(1 EUR = ${rate} ${currency}).`,
@@ -378,8 +385,8 @@ export const de = {
       (p.best
         ? ` · hervorgehoben: ${
             p.best === 'filtered'
-              ? 'niedrigster Wert unter den gefilterten Anbietern'
-              : 'niedrigster Wert je Spalte'
+              ? 'niedrigster Wert unter den gefilterten Anbietern (Auswahl nicht vollständig)'
+              : 'niedrigster Wert je Spalte unter den erfassten Anbietern (Auswahl nicht vollständig)'
           }`
         : ''),
     region: 'Portfolio-Kosten je Anbieter, horizontal scrollbar',
@@ -402,14 +409,15 @@ export const de = {
     sortText: (name: string, dir: 'asc' | 'desc') =>
       `${name} ${dir === 'asc' ? 'aufsteigend' : 'absteigend'}`,
     bestLegend: {
-      all: 'Niedrigster Wert in dieser Spalte unter allen Anbietern.',
-      filtered: 'Niedrigster Wert in dieser Spalte unter den gefilterten Anbietern.',
+      all: 'Niedrigster Wert in dieser Spalte unter allen erfassten Anbietern. Die Auswahl der Anbieter ist nicht vollständig.',
+      filtered:
+        'Niedrigster Wert in dieser Spalte unter den gefilterten Anbietern. Die Auswahl der Anbieter ist nicht vollständig.',
     },
     total: (years: number) => `Gesamt ${years} J.`,
     incomplete: 'unvollständig',
     incompleteSpoken: ', kein Gesamtpreis',
     noPrices: 'Für diese Endungen gibt es noch keine Preise.',
-    mix: 'Günstigste Kombination',
+    mix: 'Günstigste Kombination der erfassten Anbieter',
     mixMissing: 'fehlt',
     mixMissingSpoken: ' (bei keinem Anbieter vollständig)',
   },

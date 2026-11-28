@@ -16,10 +16,10 @@ Diese Seite erklärt, welche Daten tldcost erhebt, wie die Tabelle sortiert und 
 - Kein Anbieter zahlt für Aufnahme, Platzierung oder Darstellung. Es gibt keine Affiliate-Links und kein Tracking.
 - Freiwillige Unterstützung über [GitHub Sponsors](https://github.com/sponsors/chnet) hat keinen Einfluss auf Aufnahme, Platzierung oder Darstellung.
 - :::nur-oeffentlich
-  Jeder Wert hat eine öffentliche Quelle, einen Zeitstempel und einen Beleg. Alle Daten liegen offen im [GitHub-Repository](tldcost:repo/).
+  Jeder Wert hat eine öffentliche Quelle und einen Zeitstempel. Einen Beleg (Prüfsumme der abgerufenen Seite oder Antwort) haben automatisch erhobene Werte immer, von Hand erfasste nur teilweise. Alle Daten liegen offen im [GitHub-Repository](tldcost:repo/).
   :::
   :::nur-privat
-  Jeder Wert hat eine öffentliche Quelle, einen Zeitstempel und einen Beleg. Alle Daten liegen offen als JSON unter [/api/](/api/) (Lizenz [CC BY 4.0](/lizenz/)).
+  Jeder Wert hat eine öffentliche Quelle und einen Zeitstempel. Einen Beleg (Prüfsumme der abgerufenen Seite oder Antwort) haben automatisch erhobene Werte immer, von Hand erfasste nur teilweise. Alle Daten liegen offen als JSON unter [/api/](/api/) (Lizenz [CC BY 4.0](/lizenz/)).
   :::
 
 ## Hauptparameter und Gewichtung
@@ -115,7 +115,7 @@ Der [Portfolio-Rechner](/portfolio/) rechnet ein ganzes Portfolio aus mehreren E
 
 ## Quellen und Belege
 
-Jeder Preis und jede Vertragsbedingung trägt:
+Jeder Preis und jede Vertragsbedingung trägt diese Angaben (`evidence_hash` nicht immer, siehe Tabelle):
 
 | Feld | Bedeutung |
 |---|---|
@@ -123,7 +123,7 @@ Jeder Preis und jede Vertragsbedingung trägt:
 | `fetched_at` | Zeitpunkt der Erhebung |
 | `method` | `api` (Preisliste/Schnittstelle des Anbieters), `scrape` (automatisch von der Webseite gelesen) oder `manual` (von Hand erfasst) |
 | `evidence_hash` | Prüfsumme der abgerufenen Seite oder Antwort; nur wenn tldcost die Seite selbst abgerufen hat (bei `api` und `scrape` immer, bei `manual` nur teilweise) |
-| `confidence` | `high`, `medium` oder `low`; Handeingaben ohne Beleg sind immer `low` |
+| `confidence` | `high`, `medium` oder `low`; Handeingaben sind höchstens `medium`, Angebote ohne von Hand bestätigte Werte sind `low` |
 
 Seit der Veröffentlichung des Repositorys am 19.11.2026 ist jede Änderung an den Daten ein Commit im öffentlichen Repository; die Git-Historie ist seitdem die vollständige Preishistorie. Ältere Stände (seit 13.11.2026) liegen im privaten Vorgänger-Repository. Dazu führt `data/history/` je Angebot einen Preisverlauf mit einem Eintrag je Preisänderung (Datum und Quelle); er beginnt mit dem Datenstand vom November 2026, ältere Preise enthält er nicht.
 
@@ -170,7 +170,7 @@ tldcost wird von der CHnet Solutions Plus UG betrieben. Sie verkauft unter **chn
 
 - chnet.domains steht als **gewöhnliche Zeile** in der Tabelle, mit dem sichtbaren Badge „Angebot des Portalbetreibers“.
 - Für chnet.domains gelten dieselbe Erhebung, dieselben Quellenregeln und dieselbe Sortierung wie für alle anderen.
-- Es gibt keine Hervorhebung. Automatische Tests prüfen, dass die Sortierung nach jeder Spalte mit und ohne Betreiber-Badge dieselbe Reihenfolge ergibt.
+- Das Angebot des Betreibers wird nicht hervorgehoben. Hervorgehoben wird nur der niedrigste Wert je Spalte, nach derselben Regel für alle Anbieter. Automatische Tests prüfen, dass die Sortierung nach jeder Spalte mit und ohne Betreiber-Badge dieselbe Reihenfolge ergibt.
 
 ## Was wir bewusst nicht zeigen
 

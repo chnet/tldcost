@@ -18,10 +18,10 @@ This page explains which data tldcost collects, how the table is sorted and how 
 - No provider pays for inclusion, placement or presentation. There are no affiliate links and no tracking.
 - Voluntary support via [GitHub Sponsors](https://github.com/sponsors/chnet) has no influence on inclusion, placement or presentation.
 - :::nur-oeffentlich
-  Every value has a public source, a timestamp and evidence. All data is openly available in the [GitHub repository](tldcost:repo/).
+  Every value has a public source and a timestamp. Values collected automatically always have evidence (a checksum of the fetched page or response); values entered by hand only in part. All data is openly available in the [GitHub repository](tldcost:repo/).
   :::
   :::nur-privat
-  Every value has a public source, a timestamp and evidence. All data is openly available as JSON at [/api/](/en/api/) (licence [CC BY 4.0](/en/lizenz/)).
+  Every value has a public source and a timestamp. Values collected automatically always have evidence (a checksum of the fetched page or response); values entered by hand only in part. All data is openly available as JSON at [/api/](/en/api/) (licence [CC BY 4.0](/en/lizenz/)).
   :::
 
 ## Main parameters and weighting
@@ -117,7 +117,7 @@ The [portfolio calculator](/en/portfolio/) calculates a whole portfolio of sever
 
 ## Sources and evidence
 
-Every price and every contract term carries:
+Every price and every contract term carries the following (`evidence_hash` not always, see the table):
 
 | Field | Meaning |
 |---|---|
@@ -125,7 +125,7 @@ Every price and every contract term carries:
 | `fetched_at` | time of collection |
 | `method` | `api` (provider’s price list or interface), `scrape` (read automatically from the website) or `manual` (entered by hand) |
 | `evidence_hash` | checksum of the fetched page or response; only when tldcost fetched the page itself (always for `api` and `scrape`, only in part for `manual`) |
-| `confidence` | `high`, `medium` or `low`; manual entries without evidence are always `low` |
+| `confidence` | `high`, `medium` or `low`; manual entries are at most `medium`; offers without values confirmed by hand are `low` |
 
 Since the publication of the repository on 19 Nov 2026, every change to the data is a commit in the public repository; since then, the Git history is the complete price history. Older states (since 13 Nov 2026) are in the private predecessor repository. In addition, `data/history/` keeps a price history per offer, with one entry per price change (date and source); it starts with the data as of November 2026 and holds no older prices.
 
@@ -172,7 +172,7 @@ tldcost is operated by CHnet Solutions Plus UG. It also sells domains itself und
 
 - chnet.domains appears as an **ordinary row** in the table, with the visible badge “Operator’s own offer”.
 - The same collection, the same source rules and the same sorting apply to chnet.domains as to all others.
-- It is not highlighted. Automated tests check that sorting by any column gives the same order with and without the operator badge.
+- The operator’s offer is not highlighted. Only the lowest value per column is highlighted, by the same rule for every provider. Automated tests check that sorting by any column gives the same order with and without the operator badge.
 
 ## What we deliberately do not show
 

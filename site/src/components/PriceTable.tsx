@@ -332,10 +332,10 @@ function Table({ data, L }: { data: string; L: Locale }) {
     shown.some((id) => COLUMN_BY_ID.get(id)?.paid && v.values[id] === 'paid'),
   );
   const total = rowCount(payload, state.tld);
-  const newest = rows
-    .map((v) => v.row.detail.fetchedAt)
-    .sort()
-    .at(-1);
+  // status line: oldest and newest date of the shown rows (owner decision 1.5, #27)
+  const fetched = rows.map((v) => v.row.detail.fetchedAt).sort();
+  const oldest = fetched[0];
+  const newest = fetched.at(-1);
 
   // Columns the chooser shows as checked: on small screens without `cols`, the mobile default.
   const chosen = state.cols ?? (mobile ? MOBILE_COLUMNS : shown);
@@ -375,7 +375,7 @@ function Table({ data, L }: { data: string; L: Locale }) {
           filters: active.map((a) => a.label),
           sort: sortLabel(L, state),
           vat: state.vat,
-          asOf: newest ? L.f.date(newest) : null,
+          asOf: oldest && newest ? { oldest: L.f.date(oldest), newest: L.f.date(newest) } : null,
           best: best.size > 0 ? bestScope : null,
         })}
       </p>

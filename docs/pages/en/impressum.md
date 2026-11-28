@@ -45,8 +45,8 @@ CHnet Solutions Plus UG sells domains itself under **chnet.domains**. It therefo
 This is how we deal with it:
 
 - chnet.domains appears as an **ordinary row** in the table, with the visible badge “Operator’s own offer”.
-- chnet.domains is collected, sourced and sorted by the same rules as every other provider. It is not highlighted.
-- tldcost links chnet.domains only in that row and on this page.
+- chnet.domains is collected, sourced and sorted by the same rules as every other provider. The operator’s offer is not highlighted. Only the lowest value per column is highlighted, by the same rule for every provider.
+- tldcost links chnet.domains only in that row.
 - No provider pays for being included, placed or shown. There are no affiliate links. Voluntary support via GitHub Sponsors, including from providers, has no influence on this.
 - All data is openly available as JSON under [/api/](/api/) (licence CC BY 4.0). Data and code are also published in the GitHub repository chnet/tldcost, so that anyone can check how the table is built.
 

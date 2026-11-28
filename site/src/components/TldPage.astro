@@ -19,6 +19,7 @@ interface Props {
 const { lang, tld } = Astro.props;
 const L = LOCALES[lang];
 const t = L.s.pages.tld;
+const r = L.s.pages.ranking;
 const data = siteData();
 const payload = payloadForTld(buildPayload(data, { locale: L, history: siteHistory() }), tld);
 const offers = data.offers.filter((o) => o.tld === tld);
@@ -38,7 +39,10 @@ const json = JSON.stringify(payload);
   other={pathIn(lang === 'de' ? 'en' : 'de', tldPagePath(tld))}
 >
   <h1>{t.h1(tld)}</h1>
-  <p class="lead">{t.lead(tld, providerCount, oldest, newest)}</p>
+  <p class="lead">
+    {t.lead(tld, providerCount, oldest, newest)} {r.text}{' '}
+    {r.lead}<a href={pathIn(lang, '/methodik/')}>{r.link}</a>{r.end}
+  </p>
   {lang === 'de' ? <PriceTableDe client:load data={json} /> : <PriceTableEn client:load data={json} />}
   <SuggestProvider lang={lang} />
   <p class="api-hint">

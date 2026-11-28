@@ -2,7 +2,7 @@
 title: Privacy policy
 slug: datenschutz
 lang: en
-source_sha256: 'b395bd5e12865887461fc4d26d21e979e83a4fa9ecd7701c19d9053c2115393b'
+source_sha256: '9da6681ffaefe188308af6e78d60dc09a7fb9d43c27d878a67bdfea16422ff0f'
 ---
 
 <!--
@@ -121,4 +121,4 @@ You can lodge a complaint with a data protection supervisory authority (Art. 77 
 
 We update this privacy policy when the technology of tldcost or the legal situation changes.
 
-Last updated: 25 Nov 2026
+Last updated: 28 Nov 2026

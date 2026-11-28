@@ -40,7 +40,7 @@ Die Website besteht nur aus statischen Dateien. Sie liegen bei Amazon Web Servic
 - **Amazon S3** speichert die Dateien in der AWS-Region eu-west-1 (Irland).
 - **Amazon CloudFront** liefert sie aus. CloudFront ist ein weltweites Netz von Servern. Ein Aufruf wird meist vom nächstgelegenen Server beantwortet, bei Aufrufen aus Deutschland in der Regel von einem Server in Europa. Eine Verarbeitung außerhalb der EU ist nicht ausgeschlossen.
 
-Vertragspartner ist die Amazon Web Services EMEA SARL, 38 Avenue John F. Kennedy, L-1855 Luxemburg. Mit AWS besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO (AWS-Datenschutz-Nachtrag zur DSGVO, Teil der AWS Service Terms).
+Vertragspartner ist die Amazon Web Services EMEA SARL, 38 Avenue John F. Kennedy, L-1855 Luxemburg. Mit AWS besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO (AWS Data Processing Addendum, Teil der AWS Service Terms).
 
 **Verbindungsdaten:** Damit Ihr Browser die Seite erhält, verarbeitet AWS technisch nötige Daten, vor allem Ihre IP-Adresse, dazu Zeitpunkt, aufgerufene Adresse und die Browser-Kennung. AWS nutzt sie, um die Seite auszuliefern und vor Angriffen zu schützen.
 
@@ -50,7 +50,7 @@ Vertragspartner ist die Amazon Web Services EMEA SARL, 38 Avenue John F. Kennedy
 
 **Drittland:** Soweit CloudFront Daten außerhalb der EU verarbeitet, gelten die Standardvertragsklauseln im Auftragsverarbeitungsvertrag mit AWS. AWS ist außerdem unter dem EU-US Data Privacy Framework zertifiziert (Art. 45 DSGVO).
 
-**tldcost.de:** Dieser Abschnitt gilt auch für Aufrufe von tldcost.de und www.tldcost.de, die CloudFront ohne eigene Inhalte auf tldcost.io weiterleitet.
+**tldcost.de:** Dieser Abschnitt gilt auch für Aufrufe von tldcost.de und <span>www</span>.tldcost.de, die CloudFront ohne eigene Inhalte auf tldcost.io weiterleitet.
 
 ## 3. Keine Cookies, kein Speichern auf Ihrem Gerät
 
@@ -79,7 +79,7 @@ Das Repository chnet/tldcost ist seit dem 19.11.2026 öffentlich. Der Link „Fe
 - Für einen Beitrag brauchen Sie ein Konto bei GitHub (GitHub, Inc., USA). Bei GitHub gilt die [Datenschutzerklärung von GitHub](https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement).
 - Issues und Pull Requests sind **öffentlich** und zeigen Ihren GitHub-Namen. Bitte geben Sie dort keine persönlichen Daten an, die nicht öffentlich sein sollen.
 - Wir verarbeiten Ihre Angaben, um den Hinweis zu prüfen und die Daten zu korrigieren. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Unser berechtigtes Interesse sind korrekte und nachvollziehbare Daten.
-- Beiträge bleiben Teil der öffentlichen Historie des Projekts.
+- Beiträge bleiben Teil der öffentlichen Historie des Projekts. Personenbezogene Daten in Issues und Kommentaren entfernen oder bearbeiten wir auf Wunsch; Anfragen richten Sie bitte an [privacy@chnet.solutions](mailto:privacy@chnet.solutions).
 
 ## 8. Unterstützung über GitHub Sponsors
 
@@ -118,4 +118,4 @@ Sie können sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSG
 
 Wir passen diese Datenschutzerklärung an, wenn sich die Technik von tldcost oder die Rechtslage ändert.
 
-Stand: 25. November 2026
+Stand: 28. November 2026

@@ -2,7 +2,7 @@
 title: Privacy policy
 slug: datenschutz
 lang: en
-source_sha256: 'f44f1bd179d9e4c4acd2ce391726ed51d381e2b0c07c3eb76c94deeea9e57e98'
+source_sha256: '9da6681ffaefe188308af6e78d60dc09a7fb9d43c27d878a67bdfea16422ff0f'
 ---
 
 <!--
@@ -43,7 +43,7 @@ The website consists of static files only. They are hosted by Amazon Web Service
 - **Amazon S3** stores the files in the AWS region eu-west-1 (Ireland).
 - **Amazon CloudFront** delivers them. CloudFront is a worldwide network of servers. A request is usually answered by the nearest server; for requests from Germany, as a rule by a server in Europe. Processing outside the EU cannot be ruled out.
 
-The contracting party is Amazon Web Services EMEA SARL, 38 Avenue John F. Kennedy, L-1855 Luxembourg. A data processing agreement pursuant to Art. 28 GDPR is in place with AWS (the AWS GDPR Data Processing Addendum, part of the AWS Service Terms).
+The contracting party is Amazon Web Services EMEA SARL, 38 Avenue John F. Kennedy, L-1855 Luxembourg. A data processing agreement pursuant to Art. 28 GDPR is in place with AWS (the AWS Data Processing Addendum, part of the AWS Service Terms).
 
 **Connection data:** so that your browser receives the page, AWS processes technically necessary data, above all your IP address, plus the time, the requested address and the browser identifier. AWS uses this data to deliver the site and to protect it against attacks.
 
@@ -53,7 +53,7 @@ The contracting party is Amazon Web Services EMEA SARL, 38 Avenue John F. Kenned
 
 **Third countries:** where CloudFront processes data outside the EU, the standard contractual clauses in the data processing agreement with AWS apply. AWS is also certified under the EU-US Data Privacy Framework (Art. 45 GDPR).
 
-**tldcost.de:** this section also applies to requests to tldcost.de and www.tldcost.de, which CloudFront redirects to tldcost.io without serving any content of its own.
+**tldcost.de:** this section also applies to requests to tldcost.de and <span>www</span>.tldcost.de, which CloudFront redirects to tldcost.io without serving any content of its own.
 
 ## 3. No cookies, nothing stored on your device
 
@@ -82,7 +82,7 @@ The repository chnet/tldcost has been public since 19 Nov 2026. The “Report an
 - To contribute you need an account with GitHub (GitHub, Inc., USA). The [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies on GitHub.
 - Issues and pull requests are **public** and show your GitHub name. Please do not enter personal data there that should not be public.
 - We process your details to check the report and to correct the data. Legal basis: Art. 6(1)(f) GDPR. Our legitimate interest is correct and traceable data.
-- Contributions remain part of the project’s public history.
+- Contributions remain part of the project’s public history. We remove or edit personal data in issues and comments on request; please send requests to [privacy@chnet.solutions](mailto:privacy@chnet.solutions).
 
 ## 8. Support via GitHub Sponsors
 
@@ -121,4 +121,4 @@ You can lodge a complaint with a data protection supervisory authority (Art. 77 
 
 We update this privacy policy when the technology of tldcost or the legal situation changes.
 
-Last updated: 25 Nov 2026
+Last updated: 28 Nov 2026

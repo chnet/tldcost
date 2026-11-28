@@ -58,6 +58,29 @@ export const REPORT_NOTES = {
   },
 };
 
+/**
+ * Section 7 of the privacy policy („Fehler melden“ / „Reporting errors“), linked right after the
+ * public-issue note of every GitHub report link and in the issue forms (owner decision
+ * 2026-11-28, #27). Rendered as `lead`, then `text` as the link to `path`, then `end`.
+ * `path` is the page with the heading id the build gives section 7; tests check that the id exists
+ * in the built page and that the issue forms link the same URL on the site origin. lead, text and
+ * end are the wording the operator approved (#27).
+ */
+export const PRIVACY_REPORTING = {
+  de: {
+    path: '/datenschutz/#7-fehler-melden',
+    lead: 'Mehr dazu: ',
+    text: 'Datenschutzerklärung, Abschnitt 7',
+    end: '.',
+  },
+  en: {
+    path: '/en/datenschutz/#7-reporting-errors',
+    lead: 'More: ',
+    text: 'privacy policy, section 7',
+    end: '.',
+  },
+};
+
 /** RFC 6068 mailto: subject and body percent-encoded (no `+` for spaces), CRLF line breaks. */
 export function mailto(/** @type {string} */ subject, /** @type {string[]} */ lines) {
   const body = lines.join('\r\n');

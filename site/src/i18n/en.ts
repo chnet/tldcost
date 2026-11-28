@@ -79,12 +79,13 @@ export const en: Messages = {
         'Year 1 is a promotional price. Its term and conditions are in the footnote and in the details.',
       verified: 'The provider has confirmed its data; the affiliation has been checked.',
       operator:
-        'The operator of tldcost sells domains under this name itself. The same rules apply as for everyone: no highlighting, no different sorting.',
+        'The operator of tldcost sells domains under this name itself. The same rules apply as for everyone: no highlighting of its own, no different sorting.',
     },
     bestSample: 'highlighted',
     bestLegend: {
-      all: 'Lowest value in this column among all providers of the extension.',
-      filtered: 'Lowest value in this column among the filtered providers.',
+      all: 'Lowest value in this column among all listed providers of the extension. The selection of providers is not complete.',
+      filtered:
+        'Lowest value in this column among the filtered providers. The selection of providers is not complete.',
     },
     paidLegend: {
       yes: 'Included, no extra charge.',
@@ -115,12 +116,16 @@ export const en: Messages = {
       ` · sorted by ${p.sort} · prices ` +
       (p.vat === 'gross' ? 'gross incl. VAT' : 'net excl. VAT') +
       ' in €' +
-      (p.asOf ? ` · data as of ${p.asOf}` : '') +
+      (p.asOf
+        ? p.asOf.oldest === p.asOf.newest
+          ? ` · data as of ${p.asOf.newest}`
+          : ` · data from ${p.asOf.oldest} to ${p.asOf.newest}`
+        : '') +
       (p.best
         ? ` · highlighted: ${
             p.best === 'filtered'
-              ? 'lowest value among the filtered providers'
-              : 'lowest value per column'
+              ? 'lowest value among the filtered providers (selection not complete)'
+              : 'lowest value per column among the listed providers (selection not complete)'
           }`
         : ''),
     activeFilters: 'Active filters',
@@ -246,8 +251,9 @@ export const en: Messages = {
         'Promotional prices for new registrations do not apply to transfers.',
       regularFromRenewal: 'Regular first-year price not stated; calculated with the renewal price.',
       mix:
-        'The cheapest provider per extension (all of them on a tie). This means several ' +
-        'customer accounts; the effort of moving and managing them is not included.',
+        'The cheapest listed provider per extension (all of them on a tie). This means several ' +
+        'customer accounts; the effort of moving and managing them is not included. The selection ' +
+        'of providers is not complete.',
       fx: (currency, date, rate) =>
         `Converted from ${currency} at the ECB reference rate of ${date} ` +
         `(1 EUR = ${rate} ${currency}).`,
@@ -335,8 +341,8 @@ export const en: Messages = {
       (p.best
         ? ` · highlighted: ${
             p.best === 'filtered'
-              ? 'lowest value among the filtered providers'
-              : 'lowest value per column'
+              ? 'lowest value among the filtered providers (selection not complete)'
+              : 'lowest value per column among the listed providers (selection not complete)'
           }`
         : ''),
     region: 'Portfolio cost per provider, scrolls horizontally',
@@ -356,14 +362,15 @@ export const en: Messages = {
     },
     sortText: (name, dir) => `${name}, ${dir === 'asc' ? 'ascending' : 'descending'}`,
     bestLegend: {
-      all: 'Lowest value in this column among all providers.',
-      filtered: 'Lowest value in this column among the filtered providers.',
+      all: 'Lowest value in this column among all listed providers. The selection of providers is not complete.',
+      filtered:
+        'Lowest value in this column among the filtered providers. The selection of providers is not complete.',
     },
     total: (years) => `Total ${years} ${n2(years, 'yr', 'yrs')}`,
     incomplete: 'incomplete',
     incompleteSpoken: ', no total',
     noPrices: 'There are no prices for these extensions yet.',
-    mix: 'Cheapest combination',
+    mix: 'Cheapest combination of the listed providers',
     mixMissing: 'missing',
     mixMissingSpoken: ' (not complete at any provider)',
   },

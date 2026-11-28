@@ -11,6 +11,7 @@ import {
   computeBasket,
   offerMarket,
   type BasketLine,
+  type BasketMixLine,
   type BasketProvider,
   type BasketPromoPool,
   type BasketResult,
@@ -23,7 +24,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { LocaleContext } from '../i18n/context';
 import type { Locale } from '../i18n/de';
 import type { BasketPayload } from '../lib/basket-payload';
-import type { NoteText } from '../lib/payload';
+import { NOTE_VAT_NOT_STATED, type NoteText } from '../lib/payload';
 import {
   BASKET_YEARS,
   MAX_BASKET_ROWS,
@@ -56,7 +57,6 @@ import '../styles/basket.css';
 const EXAMPLE = ['de', 'com', 'eu'];
 const EXAMPLE_COUNTS = [10, 3, 5];
 
-const NOTE_VAT_NOT_STATED = 'vat-not-stated';
 const NOTE_MONTHLY = 'unit-month';
 const NOTE_TRANSFER = 'transfer-assumption';
 const NOTE_MIX = 'mix';
@@ -283,6 +283,11 @@ function Calculator({ data, L }: BasketCalculatorProps) {
   const cellNotes = new Map<string, string[]>();
   if (state.basket.length && state.mode === 'transfer')
     texts.set(NOTE_TRANSFER, noteText(L, NOTE_TRANSFER) as string);
+  // amounts without a VAT statement carry the provider name's footnote on the amount cell too,
+  // same number, in both views (owner decision 2026-11-28, #27); its text comes with the name's note
+  const vatTotal = (p: BasketProvider) => p.vatNotStated && p.total !== null;
+  const mixVatTotal = result.mix.vatNotStated && result.mix.total !== null;
+  const mixVatLine = (l: BasketMixLine) => l.vatNotStated && l.subtotal !== null;
   for (const p of shownProviders) {
     const ids: string[] = [];
     if (p.vatNotStated) ids.push(NOTE_VAT_NOT_STATED);
@@ -327,6 +332,8 @@ function Calculator({ data, L }: BasketCalculatorProps) {
         texts.set(id, termNoteText(L, offer));
         cell.push(id);
       }
+      // the text is set with the row note (p.vatNotStated covers every line)
+      if (line.vatNotStated && line.subtotal !== null) cell.push(NOTE_VAT_NOT_STATED);
       if (cell.length) cellNotes.set(`${p.provider}/${line.tld}`, cell);
     }
     for (const id of ids) if (!texts.has(id)) texts.set(id, noteText(L, id) as string);
@@ -722,6 +729,9 @@ function Calculator({ data, L }: BasketCalculatorProps) {
                           <>
                             {L.f.eur(p.total)}
                             {total.sr}
+                            {vatTotal(p) && (
+                              <Marks L={L} ids={[NOTE_VAT_NOT_STATED]} numbers={numbers} />
+                            )}
                           </>
                         )}
                       </td>
@@ -801,6 +811,7 @@ function Calculator({ data, L }: BasketCalculatorProps) {
                     data-col="total"
                   >
                     {result.mix.total === null ? L.m.common.missing : L.f.eur(result.mix.total)}
+                    {mixVatTotal && <Marks L={L} ids={[NOTE_VAT_NOT_STATED]} numbers={numbers} />}
                   </td>
                   {result.mix.lines.map((l) => (
                     <td
@@ -816,9 +827,14 @@ function Calculator({ data, L }: BasketCalculatorProps) {
                       ) : (
                         <>
                           {L.f.eur(l.subtotal)}
-                          {l.regularFromRenewal && (
-                            <Marks L={L} ids={[NOTE_REGULAR_FROM_RENEWAL]} numbers={numbers} />
-                          )}
+                          <Marks
+                            L={L}
+                            ids={[
+                              ...(l.regularFromRenewal ? [NOTE_REGULAR_FROM_RENEWAL] : []),
+                              ...(mixVatLine(l) ? [NOTE_VAT_NOT_STATED] : []),
+                            ]}
+                            numbers={numbers}
+                          />
                           <span class="tc-avg">{l.providers.map(name).join(', ')}</span>
                         </>
                       )}

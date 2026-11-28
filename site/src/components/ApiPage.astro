@@ -14,7 +14,13 @@ import {
   schemaPath,
   SITE_ORIGIN,
 } from '../lib/api';
-import { REPORT_EMAIL, REPORT_VIA, correctionUrl, repoLink } from '../lib/report.mjs';
+import {
+  PRIVACY_REPORTING,
+  REPORT_EMAIL,
+  REPORT_VIA,
+  correctionUrl,
+  repoLink,
+} from '../lib/report.mjs';
 import { siteData } from '../lib/site-data';
 import Layout from '../layouts/Layout.astro';
 
@@ -23,6 +29,8 @@ interface Props {
 }
 const { lang } = Astro.props;
 const L = LOCALES[lang];
+// right after the public-issue note: the privacy policy's section on reports (owner decision 2026-11-28, #27)
+const privacy = PRIVACY_REPORTING[lang];
 const t = L.s.pages.api;
 
 const data = siteData();
@@ -115,8 +123,13 @@ const licensePage = lang === 'en' ? '/en/lizenz/' : '/lizenz/';
       <li>
         <Fragment set:html={t.rules.report(attr(correctionUrl()))} />
         {
-          REPORT_VIA === 'github' &&
-            ` ${L.m.detail.reportPrivacy} ${L.m.detail.noGithubHint(REPORT_EMAIL)}`
+          REPORT_VIA === 'github' && (
+            <>
+              {` ${L.m.detail.reportPrivacy} ${privacy.lead}`}
+              <a href={privacy.path}>{privacy.text}</a>
+              {`${privacy.end} ${L.m.detail.noGithubHint(REPORT_EMAIL)}`}
+            </>
+          )
         }
       </li>
     </ul>

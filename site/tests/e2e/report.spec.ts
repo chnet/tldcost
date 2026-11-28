@@ -3,7 +3,8 @@
 // names the e-mail route without a GitHub account, in the page language (REPORT_NOTES).
 // Impressum and Datenschutz are owner-approved texts and not checked here.
 import { expect, test, type Page } from '@playwright/test';
-import { REPORT_NOTES } from '../../src/lib/report.mjs';
+import { PRIVACY_REPORTING, REPORT_NOTES } from '../../src/lib/report.mjs';
+import { open } from './helpers';
 
 const FORM = {
   anbieter: 'https://github.com/chnet/tldcost/issues/new?template=anbieter-vorschlagen.yml',
@@ -132,3 +133,63 @@ test('text pages show the public-repo wording, not the private one', async ({ pa
     await expect(page.locator('main')).not.toContainText(':::');
   }
 });
+
+// Owner decision 2026-11-28 (#27): right after the public-issue note of every report
+// link, lead + a link to section 7 of the privacy policy + end, in the page language
+// (PRIVACY_REPORTING, the approved wording).
+const sentence = (lang: 'de' | 'en') => {
+  const { lead, text, end } = PRIVACY_REPORTING[lang];
+  return `${lead}${text}${end}`;
+};
+const privacyLinks = (page: Page, scope: string, lang: 'de' | 'en') =>
+  page.locator(`${scope} a[href="${PRIVACY_REPORTING[lang].path}"]`, {
+    hasText: PRIVACY_REPORTING[lang].text,
+  });
+const ISSUE_LINKS = 'a[href^="https://github.com/chnet/tldcost/issues/new"]';
+
+for (const [path, lang, scope] of [
+  ['/', 'de', 'p.suggest-provider'],
+  ['/tld/de/', 'de', 'p.suggest-provider'],
+  ['/en/', 'en', 'p.suggest-provider'],
+  ['/methodik/', 'de', 'main'],
+  ['/en/methodik/', 'en', 'main'],
+  ['/api/', 'de', 'main li:has(a[href*="template=preis-falsch.yml"])'],
+  ['/en/api/', 'en', 'main li:has(a[href*="template=preis-falsch.yml"])'],
+] as const) {
+  test(`${path}: every report link has the privacy link next to it (${lang})`, async ({ page }) => {
+    await page.goto(path);
+    const reports = await page.locator(`${scope} ${ISSUE_LINKS}`).count();
+    expect(reports).toBeGreaterThan(0);
+    await expect(privacyLinks(page, scope, lang)).toHaveCount(reports);
+    await expect(page.locator(scope).first()).toContainText(
+      `${REPORT_NOTES[lang].privacy} ${sentence(lang)} ${REPORT_NOTES[lang].noGithub}`,
+    );
+  });
+}
+
+for (const [path, lang] of [
+  ['/?tld=de', 'de'],
+  ['/en/?tld=de', 'en'],
+] as const) {
+  test(`${path}: the row detail's report line has the privacy link (${lang})`, async ({ page }) => {
+    await open(page, path);
+    await page.locator('tbody tr[data-provider-id] .tc-detail-toggle').first().click();
+    const source = page.locator('tr.tc-detail-row .tc-source');
+    await expect(source.locator(ISSUE_LINKS)).toHaveCount(1);
+    await expect(privacyLinks(page, 'tr.tc-detail-row .tc-source', lang)).toHaveCount(1);
+    await expect(source).toContainText(`${REPORT_NOTES[lang].privacy} ${sentence(lang)}`);
+  });
+}
+
+for (const lang of ['de', 'en'] as const) {
+  test(`the privacy link target exists in the build: section 7 heading (${lang})`, async ({
+    page,
+  }) => {
+    const { path } = PRIVACY_REPORTING[lang];
+    const [page_, id] = path.split('#') as [string, string];
+    await page.goto(page_);
+    const heading = page.locator(`main h2[id="${id}"]`);
+    await expect(heading).toHaveCount(1);
+    await expect(heading).toHaveText(/^7\. /);
+  });
+}

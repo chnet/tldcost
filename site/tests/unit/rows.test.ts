@@ -10,7 +10,7 @@ import {
   NOTE_VAT_NOT_STATED,
   STALE_DATA_DAYS,
 } from '../../src/lib/rows';
-import { footnotes, orderedRows, sortableRows } from '../../src/lib/view';
+import { bestForView, footnotes, orderedRows, sortableRows } from '../../src/lib/view';
 import { defaultState } from '../../src/lib/url-state';
 import { MANUAL_MAX_AGE_DAYS } from '../../../scripts/update-data-report.mjs';
 
@@ -143,6 +143,75 @@ describe('buildPayload', () => {
     expect(net?.gross.renewal).toBeNull();
     expect(net?.gross.sum_3y).toBeNull();
     expect(net?.net.renewal).toBe(stated.net.renewal);
+  });
+
+  it('no VAT statement (owner decision 2026-11-28, #27): the name footnote on every price cell, both views', () => {
+    // money and TCO cells (rows.ts PRICE_COLUMNS)
+    const priceCols = ['setup', 'year1', 'year2', 'year3', 'sum_2y', 'sum_3y', 'sum_5y', 'renewal', 'transfer_in', 'transfer_out']; // prettier-ignore
+    const none = data.offers
+      .filter((o) => o.vat_included === null)
+      .map((o) => `${o.provider}/${o.tld}`);
+    expect(none.sort()).toEqual(['echo/com', 'echo/de']); // derived from the data, no name list
+    for (const row of payload.rows) {
+      for (const vat of ['gross', 'net'] as const) {
+        const marked = Object.entries(row.cellNotes[vat])
+          .filter(([, ids]) => ids.includes(NOTE_VAT_NOT_STATED))
+          .map(([col]) => col)
+          .sort();
+        const priced = priceCols.filter((c) => row[vat][c] !== null && row[vat][c] !== undefined);
+        // every price cell with an amount of such a row, no other cell, no other row
+        expect(marked).toEqual(none.includes(row.key) ? priced.sort() : []);
+      }
+      // the name keeps its note
+      expect(row.notes.includes(NOTE_VAT_NOT_STATED)).toBe(none.includes(row.key));
+    }
+    const echo = payload.rows.find((r) => r.key === 'echo/de')!;
+    expect(echo.cellNotes.gross['transfer_in']).toBeUndefined(); // no amount, no marker
+    expect(echo.cellNotes.net['year1']).toContain(NOTE_VAT_NOT_STATED);
+    // no new symbol and no new text: one footnote, numbered once, its text unchanged
+    expect(payload.notes[NOTE_VAT_NOT_STATED]).toBe(LOCALES.de.s.notes.vatNotStated);
+    expect(Object.keys(payload.notes).filter((id) => id.startsWith('vat-not-stated'))).toEqual([
+      NOTE_VAT_NOT_STATED,
+    ]);
+    const s = { ...defaultState({ tlds: payload.tlds }), tld: 'de' };
+    for (const vat of ['gross', 'net'] as const) {
+      const numbers = footnotes(orderedRows(payload, { ...s, vat }), undefined, vat);
+      expect(numbers.has(NOTE_VAT_NOT_STATED)).toBe(true);
+      expect([...numbers.values()]).toEqual([...Array(numbers.size).keys()].map((i) => i + 1));
+    }
+  });
+
+  it('the cell marker changes no value and no lowest-value highlighting (owner decision 2026-11-28, #27)', () => {
+    const strip = (cells: Record<string, string[]>) =>
+      Object.fromEntries(
+        Object.entries(cells).map(([c, ids]) => [
+          c,
+          ids.filter((id) => id !== NOTE_VAT_NOT_STATED),
+        ]),
+      );
+    const stripped = {
+      ...payload,
+      rows: payload.rows.map((r) => ({
+        ...r,
+        cellNotes: { gross: strip(r.cellNotes.gross), net: strip(r.cellNotes.net) },
+      })),
+    };
+    const now = Date.parse('2026-11-28T00:00:00Z');
+    for (const tld of payload.tlds) {
+      for (const vat of ['gross', 'net'] as const) {
+        const s = { ...defaultState({ tlds: payload.tlds }), tld, vat };
+        const a = bestForView(payload, s, orderedRows(payload, s, now), now);
+        const b = bestForView(stripped, s, orderedRows(stripped, s, now), now);
+        expect([...a.cells].sort()).toEqual([...b.cells].sort());
+      }
+    }
+    // the cheapest .com year 1 is the USD row without VAT statement: highlighted and marked
+    const s = { ...defaultState({ tlds: payload.tlds }), tld: 'com' };
+    const best = bestForView(payload, s, orderedRows(payload, s, now), now);
+    expect(best.cells.has('echo/com|year1')).toBe(true);
+    expect(payload.rows.find((r) => r.key === 'echo/com')?.cellNotes.gross['year1']).toContain(
+      NOTE_VAT_NOT_STATED,
+    );
   });
 
   it('marks the operator in the provider metadata only, never in a row', () => {

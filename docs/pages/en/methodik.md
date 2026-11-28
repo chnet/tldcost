@@ -2,7 +2,7 @@
 title: Methodology
 slug: methodik
 lang: en
-source_sha256: "259be2ed2af68372f3817a3f4cdb489996604a880c1eb93ec69dd71b206ca565"
+source_sha256: "4925cf9e62b1323964611e39f7e59cbd738941243a810e0fa744dc0c92e4fa45"
 ---
 
 # Methodology
@@ -18,10 +18,10 @@ This page explains which data tldcost collects, how the table is sorted and how 
 - No provider pays for inclusion, placement or presentation. There are no affiliate links and no tracking.
 - Voluntary support via [GitHub Sponsors](https://github.com/sponsors/chnet) has no influence on inclusion, placement or presentation.
 - :::nur-oeffentlich
-  Every value has a public source, a timestamp and evidence. All data is openly available in the [GitHub repository](tldcost:repo/).
+  Every value has a public source and a timestamp. Values collected automatically always have evidence (a checksum of the fetched page or response); values entered by hand only in part. All data is openly available in the [GitHub repository](tldcost:repo/).
   :::
   :::nur-privat
-  Every value has a public source, a timestamp and evidence. All data is openly available as JSON at [/api/](/en/api/) (licence [CC BY 4.0](/en/lizenz/)).
+  Every value has a public source and a timestamp. Values collected automatically always have evidence (a checksum of the fetched page or response); values entered by hand only in part. All data is openly available as JSON at [/api/](/en/api/) (licence [CC BY 4.0](/en/lizenz/)).
   :::
 
 ## Main parameters and weighting
@@ -117,15 +117,15 @@ The [portfolio calculator](/en/portfolio/) calculates a whole portfolio of sever
 
 ## Sources and evidence
 
-Every price and every contract term carries:
+Every price and every contract term carries the following (`evidence_hash` not always, see the table):
 
 | Field | Meaning |
 |---|---|
 | `source_url` | public page of the provider, available without a login |
 | `fetched_at` | time of collection |
 | `method` | `api` (provider’s price list or interface), `scrape` (read automatically from the website) or `manual` (entered by hand) |
-| `evidence_hash` | checksum of the fetched page or response |
-| `confidence` | `high`, `medium` or `low`; manual entries without evidence are always `low` |
+| `evidence_hash` | checksum of the fetched page or response; only when tldcost fetched the page itself (always for `api` and `scrape`, only in part for `manual`) |
+| `confidence` | `high`, `medium` or `low`; manual entries are at most `medium`; offers without values confirmed by hand are `low` |
 
 Since the publication of the repository on 19 Nov 2026, every change to the data is a commit in the public repository; since then, the Git history is the complete price history. Older states (since 13 Nov 2026) are in the private predecessor repository. In addition, `data/history/` keeps a price history per offer, with one entry per price change (date and source); it starts with the data as of November 2026 and holds no older prices.
 
@@ -136,6 +136,7 @@ Since the publication of the repository on 19 Nov 2026, every change to the data
 | A | structured price lists or interfaces of the providers | weekly (Mondays) |
 | B | public price pages of the providers (read automatically) | weekly (Mondays) |
 | C | contract terms and features from terms and conditions and product pages, entered by hand | checked at least every 90 days |
+| D | prices that tldcost copies by hand from the providers’ price pages | no fixed interval; marked “out of date” after 30 days |
 
 Rules for the automatic collection:
 
@@ -145,7 +146,7 @@ Rules for the automatic collection:
 - Our fetcher identifies itself in the user agent as `tldcost-bot`, with a link to the project: `tldcost-bot (+https://tldcost.io/methodik/)`.
 - If a regular price (year 1 without a promotion, renewal) changes by more than 30%, or a setup or transfer fee rises by more than 30% or from 0, we do not take the new value over automatically. A person checks it first.
 - Promotional prices do not trigger this check, because promotions start and end all the time. We take them over automatically with a badge, but only with a statement of their period or conditions (see [Promotional prices](#promotional-prices)).
-- If a collection fails, the last checked value stays. The date of the data (“Data as of”) is shown for every value.
+- If a collection fails, the last checked value stays. The date of the data (“Data as of”) is shown for every value. If a value is older than 14 days, tldcost marks it “out of date” next to that date; for prices copied by hand, only after 30 days.
 
 ## Collection per provider
 
@@ -171,7 +172,7 @@ tldcost is operated by CHnet Solutions Plus UG. It also sells domains itself und
 
 - chnet.domains appears as an **ordinary row** in the table, with the visible badge “Operator’s own offer”.
 - The same collection, the same source rules and the same sorting apply to chnet.domains as to all others.
-- It is not highlighted. Automated tests check that sorting by any column gives the same order with and without the operator badge.
+- The operator’s offer is not highlighted. Only the lowest value per column is highlighted, by the same rule for every provider. Automated tests check that sorting by any column gives the same order with and without the operator badge.
 
 ## What we deliberately do not show
 

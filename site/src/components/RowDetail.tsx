@@ -6,13 +6,13 @@
 // Archiv-Issue 51),
 // the evidence, and at the end the tc-source line: source link, fetch date,
 // "Fehler melden". Display only: nothing here feeds into sorting.
-import { Fragment } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocale } from '../i18n/context';
 import type { Locale } from '../i18n/de';
 import { COLUMN_BY_ID } from '../lib/columns';
 import type { PayloadRow, ProviderMeta, StatedPrice } from '../lib/payload';
-import { REPORT_EMAIL, REPORT_VIA } from '../lib/report.mjs';
+import { PRIVACY_REPORTING, REPORT_EMAIL, REPORT_VIA } from '../lib/report.mjs';
 import type { SortKey } from '../lib/sort';
 import type { Vat } from '../lib/url-state';
 import { columnText, contractNote, formatPerMonth, formatValue, reportUrl } from '../lib/view';
@@ -59,11 +59,14 @@ export default function RowDetail({
   meta,
   values,
   vat,
+  vatMarks,
 }: {
   row: PayloadRow;
   meta: ProviderMeta | undefined;
   values: Record<string, SortKey>;
   vat: Vat;
+  /** Footnote marker of a price without a VAT statement (owner decision 2026-11-28, #27). */
+  vatMarks?: ComponentChildren;
 }) {
   const L = useLocale();
   const t = L.m.detail;
@@ -82,6 +85,7 @@ export default function RowDetail({
   }, [d.history]);
   const name = meta?.name ?? row.providerId;
   const mode = vat === 'gross' ? L.m.common.gross : L.m.common.net;
+  const privacy = PRIVACY_REPORTING[L.lang];
   const regular = values['year1_regular'];
   const regularMonth = values['year1_regular_month'];
   const raw: Array<[string, number | null]> = [
@@ -131,6 +135,7 @@ export default function RowDetail({
                   <span class="tc-code">
                     {L.f.eur(regular)} {mode}
                     {typeof regularMonth === 'number' && `, ${formatPerMonth(L, regularMonth)}`}
+                    {vatMarks}
                   </span>
                 </Pair>
               )}
@@ -273,9 +278,17 @@ export default function RowDetail({
         <a href={reportUrl(row, name)} rel="noopener noreferrer">
           {t.report}
         </a>{' '}
-        {REPORT_VIA === 'github'
-          ? `${t.reportGithub(t.noGithubHint(REPORT_EMAIL))} ${t.reportPrivacy}`
-          : t.reportMail(REPORT_EMAIL)}
+        {REPORT_VIA === 'github' ? (
+          <>
+            {`${t.reportGithub(t.noGithubHint(REPORT_EMAIL))} ${t.reportPrivacy} ${privacy.lead}`}
+            {/* right after the public-issue note: the privacy policy's section on reports
+                (owner decision 2026-11-28, #27) */}
+            <a href={privacy.path}>{privacy.text}</a>
+            {privacy.end}
+          </>
+        ) : (
+          t.reportMail(REPORT_EMAIL)
+        )}
       </p>
     </div>
   );

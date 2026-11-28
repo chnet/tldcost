@@ -89,10 +89,20 @@ export const siteDe = {
     dataNote: (text: string): NoteText => text,
   },
   pages: {
+    /**
+     * At the table of the home page and the TLD pages (owner decision 2026-11-28, #27): the order
+     * sentence, the prevailing offer, then `lead`, `link` (to the methodology) and `end`.
+     */
+    ranking: {
+      text: 'Die Reihenfolge folgt der gewählten Spalte (Standard: Summe über 3 Jahre, brutto) und ist keine Empfehlung. Maßgeblich ist immer das Angebot auf der Seite des Anbieters.',
+      lead: 'Details zur Sortierung und Erhebung: ',
+      link: 'Methodik',
+      end: '.',
+    },
     index: {
       title: 'tldcost: Domainpreise im Vergleich',
       description:
-        'Transparenter Preisvergleich für Domains: echte Gesamtkosten über 2, 3 und 5 Jahre, Verlängerungspreise und Vertragsbedingungen. Offene Daten, keine Affiliate-Links.',
+        'Transparenter Preisvergleich für Domains: Gesamtkosten über 2, 3 und 5 Jahre, Verlängerungspreise und Vertragsbedingungen. Offene Daten, keine Affiliate-Links.',
       h1: 'Domainpreise im Vergleich',
       noscript:
         'Ohne JavaScript zeigt die Tabelle nur .de mit der Standard-Sortierung (Summe 3 Jahre, brutto).',
@@ -100,12 +110,12 @@ export const siteDe = {
     tld: {
       title: (tld: string) => `.${tld}-Domains: Preise und Gesamtkosten im Vergleich | tldcost`,
       description: (tld: string, n: number) =>
-        `Was kostet eine .${tld}-Domain wirklich? Preise von ${n} ${n2(n, 'Anbieter', 'Anbietern')} mit Gesamtkosten über 2, 3 und 5 Jahren, Verlängerung und Vertragsbedingungen. Offene Daten, keine Affiliate-Links.`,
+        `Was kostet eine .${tld}-Domain? Preise von ${n} ${n2(n, 'Anbieter', 'Anbietern')} mit Gesamtkosten über 2, 3 und 5 Jahren, Verlängerung und Vertragsbedingungen. Offene Daten, keine Affiliate-Links.`,
       h1: (tld: string) => `.${tld}-Domains: Preise und Gesamtkosten über 2, 3 und 5 Jahre`,
       lead: (tld: string, n: number, oldest: string, newest: string) =>
         `Preise von ${n} ${n2(n, 'Anbieter', 'Anbietern')} für .${tld}. Datenstand ${
           oldest === newest ? `vom ${newest}` : `vom ${oldest} bis ${newest}`
-        }. Die Reihenfolge folgt der gewählten Spalte (Standard: Summe über 3 Jahre, brutto) und ist keine Empfehlung.`,
+        }.`,
       machineReadable: 'Maschinenlesbar:',
       otherTlds: 'Andere Endungen',
     },
@@ -115,7 +125,7 @@ export const siteDe = {
         'Was kostet ein ganzes Domain-Portfolio über 1, 2, 3 oder 5 Jahre? Gesamtpreis je Anbieter für mehrere Endungen und Anzahlen, neu registriert oder per Transfer. Offene Daten, keine Affiliate-Links.',
       h1: 'Portfolio-Rechner',
       intro:
-        'Mehrere Domains, mehrere Endungen: Gib dein Portfolio ein und sieh, was es je Anbieter über den gewählten Zeitraum kostet. Gerechnet wird wie in der Tabelle (Einrichtungsgebühr einmal je Domain, jede fällige Zahlung voll, Methodik). Ein Anbieter ohne eine der Endungen oder ohne nötige Angabe bekommt keinen Gesamtpreis.',
+        'Mehrere Domains, mehrere Endungen: Gib dein Portfolio ein und sieh, was es je Anbieter über den gewählten Zeitraum kostet. Gerechnet wird wie in der Tabelle (Einrichtungsgebühr einmal je Domain, jede fällige Zahlung voll, Methodik). Ein Anbieter ohne eine der Endungen oder ohne nötige Angabe bekommt keinen Gesamtpreis. Maßgeblich ist immer das Angebot auf der Seite des Anbieters.',
       noscript: 'Der Portfolio-Rechner rechnet im Browser und braucht JavaScript.',
     },
     /** /api/ (ApiPage.astro). HTML strings: inline <code>/<strong> markup; arguments are HTML too. */

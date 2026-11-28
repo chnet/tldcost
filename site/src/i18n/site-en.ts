@@ -91,10 +91,16 @@ export const siteEn: SiteMessages = {
     dataNote: (text): NoteText => ['Note (German): ', { de: text }],
   },
   pages: {
+    ranking: {
+      text: 'The order follows the selected column (default: total over 3 years, gross) and is not a recommendation. The offer on the provider’s own website always prevails.',
+      lead: 'Details on sorting and collection: ',
+      link: 'Methodology',
+      end: '.',
+    },
     index: {
       title: 'tldcost: domain prices compared',
       description:
-        'Transparent price comparison for domains: real total cost over 2, 3 and 5 years, renewal prices and contract terms. Open data, no affiliate links.',
+        'Transparent price comparison for domains: total cost over 2, 3 and 5 years, renewal prices and contract terms. Open data, no affiliate links.',
       h1: 'Domain prices compared',
       noscript:
         'Without JavaScript the table only shows .de with the default sort (total over 3 years, gross).',
@@ -102,12 +108,12 @@ export const siteEn: SiteMessages = {
     tld: {
       title: (tld) => `.${tld} domains: prices and total cost compared | tldcost`,
       description: (tld, n) =>
-        `What does a .${tld} domain really cost? Prices from ${n} ${n2(n, 'provider', 'providers')} with total cost over 2, 3 and 5 years, renewal and contract terms. Open data, no affiliate links.`,
+        `What does a .${tld} domain cost? Prices from ${n} ${n2(n, 'provider', 'providers')} with total cost over 2, 3 and 5 years, renewal and contract terms. Open data, no affiliate links.`,
       h1: (tld) => `.${tld} domains: prices and total cost over 2, 3 and 5 years`,
       lead: (tld, n, oldest, newest) =>
         `Prices from ${n} ${n2(n, 'provider', 'providers')} for .${tld}. ${
           oldest === newest ? `Data as of ${newest}` : `Data from ${oldest} to ${newest}`
-        }. The order follows the selected column (default: total over 3 years, gross) and is not a recommendation.`,
+        }.`,
       machineReadable: 'Machine-readable:',
       otherTlds: 'Other extensions',
     },
@@ -117,7 +123,7 @@ export const siteEn: SiteMessages = {
         'What does a whole domain portfolio cost over 1, 2, 3 or 5 years? Total price per provider for several extensions and counts, newly registered or transferred. Open data, no affiliate links.',
       h1: 'Portfolio calculator',
       intro:
-        'Several domains, several extensions: enter your portfolio and see what it costs per provider over the selected period. The calculation is the same as in the table (setup fee once per domain, every payment due in full, see the methodology). A provider without one of the extensions or without a required value gets no total.',
+        'Several domains, several extensions: enter your portfolio and see what it costs per provider over the selected period. The calculation is the same as in the table (setup fee once per domain, every payment due in full, see the methodology). A provider without one of the extensions or without a required value gets no total. The offer on the provider’s own website always prevails.',
       noscript: 'The portfolio calculator runs in your browser and needs JavaScript.',
     },
     api: {

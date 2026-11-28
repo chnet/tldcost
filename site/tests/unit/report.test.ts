@@ -5,8 +5,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { DE, EN } from '../../src/i18n';
+import { SITE_ORIGIN } from '../../src/lib/api';
 import { reportLinksFor } from '../../src/lib/report-links.mjs';
 import {
+  PRIVACY_REPORTING,
   REPO_PUBLIC,
   REPORT_EMAIL,
   REPORT_NOTES,
@@ -137,7 +139,14 @@ describe('report-links (docs/pages)', () => {
     expect(run('mail', 'tldcost:repo/', true).url).toBe('https://github.com/chnet/tldcost');
   });
 
-  it('mail: tldcost:report/... become mailto links, nothing added', () => {
+  /** The privacy policy's section on reports as a link node (owner decision 2026-11-28, #27). */
+  const privacyNode = (lang: 'de' | 'en') => ({
+    type: 'link',
+    url: PRIVACY_REPORTING[lang].path,
+    children: [{ type: 'text', value: PRIVACY_REPORTING[lang].text }],
+  });
+
+  it('mail: tldcost:report/... become mailto links, nothing added (no privacy link either)', () => {
     expect(run('mail', 'tldcost:report/anbieter')).toMatchObject({
       url: suggestProviderUrl('mail'),
       after: [],
@@ -145,16 +154,22 @@ describe('report-links (docs/pages)', () => {
     expect(run('mail', 'tldcost:report/preis').url).toBe(correctionUrl(null, 'mail'));
   });
 
-  it('github: issue forms plus the public-issue note and the e-mail route after the link', () => {
-    const { de, en } = REPORT_NOTES;
-    expect(run('github', 'tldcost:report/preis')).toMatchObject({
-      url: correctionUrl(null, 'github'),
-      after: [{ type: 'text', value: ` (${de.privacy} ${de.noGithub})` }],
-    });
-    expect(run('github', 'tldcost:report/anbieter?lang=en')).toMatchObject({
-      url: suggestProviderUrl('github'),
-      after: [{ type: 'text', value: ` (${en.privacy} ${en.noGithub})` }],
-    });
+  it('github: issue forms, the public-issue note, lead + privacy link + end, then the e-mail route', () => {
+    for (const [url, lang, form] of [
+      ['tldcost:report/preis', 'de', correctionUrl(null, 'github')],
+      ['tldcost:report/anbieter?lang=en', 'en', suggestProviderUrl('github')],
+    ] as const) {
+      const notes = REPORT_NOTES[lang];
+      const { lead, end } = PRIVACY_REPORTING[lang];
+      expect(run('github', url)).toMatchObject({
+        url: form,
+        after: [
+          { type: 'text', value: ` (${notes.privacy} ${lead}` },
+          privacyNode(lang),
+          { type: 'text', value: `${end} ${notes.noGithub})` },
+        ],
+      });
+    }
   });
 
   it('mail: ?lang=en resolves like the German placeholder, nothing added', () => {
@@ -170,5 +185,107 @@ describe('report-links (docs/pages)', () => {
       after: [],
       replaced: undefined,
     });
+  });
+});
+
+// Owner decision 2026-11-28 (#27): the issue forms link section 7 of the privacy
+// policy, at the same URL as the site's report links, and stay valid GitHub issue forms.
+describe('privacy link in the issue forms', () => {
+  const FORMS = ['preis-falsch.yml', 'anbieter-vorschlagen.yml'];
+  const read = (name: string) =>
+    readFileSync(new URL(`../../../.github/ISSUE_TEMPLATE/${name}`, import.meta.url), 'utf8');
+
+  it('PRIVACY_REPORTING: section 7 of each privacy policy, lead + link text + end', () => {
+    expect(PRIVACY_REPORTING.de.path).toBe('/datenschutz/#7-fehler-melden');
+    expect(PRIVACY_REPORTING.en.path).toBe('/en/datenschutz/#7-reporting-errors');
+    for (const lang of ['de', 'en'] as const) {
+      expect(Object.keys(PRIVACY_REPORTING[lang]).sort()).toEqual(['end', 'lead', 'path', 'text']);
+      expect(PRIVACY_REPORTING[lang].text.trim()).not.toBe('');
+    }
+  });
+
+  it('each form: the line right after the DE and after the EN paragraph links its section', () => {
+    // the paragraph's last line, then the new line: lead, [text](site origin + path), end
+    const after = {
+      de: '> Rechnungen, Screenshots mit persönlichen Daten). Ohne GitHub-Konto: E-Mail an hello@chnet.solutions.',
+      en: '> screenshots with personal data). Without a GitHub account: email hello@chnet.solutions.',
+    };
+    for (const form of FORMS) {
+      const { body } = parse(read(form)) as { body: { attributes: { value?: string } }[] };
+      const lines = (body[0]?.attributes.value ?? '').split('\n');
+      for (const lang of ['de', 'en'] as const) {
+        const { path, lead, text, end } = PRIVACY_REPORTING[lang];
+        const i = lines.indexOf(after[lang]);
+        expect(i, `${form} ${lang}`).toBeGreaterThanOrEqual(0);
+        expect(lines[i + 1], `${form} ${lang}`).toBe(
+          `> ${lead}[${text}](${SITE_ORIGIN}${path})${end}`,
+        );
+      }
+      // the German line in the German paragraph, the English one in the English paragraph
+      const de = lines.findIndex((l) => l.includes(PRIVACY_REPORTING.de.path));
+      const en = lines.findIndex((l) => l.includes(PRIVACY_REPORTING.en.path));
+      const enStart = lines.findIndex((l) => l.includes('**Issues are public.**'));
+      expect(de, form).toBeLessThan(enStart);
+      expect(en, form).toBeGreaterThan(enStart);
+      expect(lines.filter((l) => l.includes('/datenschutz/#'))).toHaveLength(2); // no combined line
+    }
+  });
+
+  it('the forms keep the GitHub issue form schema (top-level keys, body element types, ids)', () => {
+    const TOP = ['name', 'description', 'title', 'labels', 'assignees', 'projects', 'type', 'body'];
+    const TYPES = ['markdown', 'textarea', 'input', 'dropdown', 'checkboxes'];
+    for (const form of FORMS) {
+      const doc = parse(read(form)) as Record<string, unknown>;
+      expect(
+        Object.keys(doc).filter((k) => !TOP.includes(k)),
+        form,
+      ).toEqual([]);
+      expect(typeof doc['name'], form).toBe('string');
+      expect(typeof doc['description'], form).toBe('string');
+      const body = doc['body'] as {
+        type: string;
+        id?: string;
+        attributes: Record<string, unknown>;
+        validations?: Record<string, unknown>;
+      }[];
+      expect(Array.isArray(body) && body.length > 0, form).toBe(true);
+      const ids = body.flatMap((e) => (e.id ? [e.id] : []));
+      expect(new Set(ids).size, form).toBe(ids.length);
+      for (const e of body) {
+        expect(TYPES, form).toContain(e.type);
+        if (e.type === 'markdown') {
+          expect(typeof e.attributes['value'], form).toBe('string');
+          expect(e.id, form).toBeUndefined();
+        } else {
+          expect(typeof e.attributes['label'], form).toBe('string');
+          expect(e.id ?? '', form).toMatch(/^[A-Za-z0-9_-]+$/);
+        }
+        // dropdown: options are non-empty strings; checkboxes: options with a label and, if set,
+        // a boolean required
+        if (e.type === 'dropdown' || e.type === 'checkboxes') {
+          const options = e.attributes['options'];
+          expect(Array.isArray(options) && options.length > 0, `${form} ${e.id}`).toBe(true);
+          for (const o of options as unknown[]) {
+            if (e.type === 'dropdown') {
+              expect(typeof o === 'string' && o.trim() !== '', `${form} ${e.id}`).toBe(true);
+            } else {
+              const opt = o as { label?: unknown; required?: unknown };
+              expect(typeof opt.label, `${form} ${e.id}`).toBe('string');
+              expect(['undefined', 'boolean'], `${form} ${e.id}`).toContain(typeof opt.required);
+              expect(
+                Object.keys(opt).filter((k) => k !== 'label' && k !== 'required'),
+                `${form} ${e.id}`,
+              ).toEqual([]);
+            }
+          }
+        }
+        expect(
+          Object.keys(e.validations ?? {}).filter((k) => k !== 'required'),
+          form,
+        ).toEqual([]);
+      }
+    }
+    const config = parse(read('config.yml')) as Record<string, unknown>;
+    expect(Object.keys(config).sort()).toEqual(['blank_issues_enabled', 'contact_links']);
   });
 });

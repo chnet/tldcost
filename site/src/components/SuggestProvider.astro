@@ -4,12 +4,14 @@
 // to a GitHub link: issues are public (no personal data) and the e-mail route without an account.
 // The form and the e-mail template stay German: reports are handled in German.
 import { LOCALES, type Lang } from '../i18n';
-import { REPORT_EMAIL, REPORT_VIA, suggestProviderUrl } from '../lib/report.mjs';
+import { PRIVACY_REPORTING, REPORT_EMAIL, REPORT_VIA, suggestProviderUrl } from '../lib/report.mjs';
 
 interface Props {
   lang: Lang;
 }
 const L = LOCALES[Astro.props.lang];
+// the privacy policy's section on reports (owner decision 7.2 and 8.2)
+const privacy = PRIVACY_REPORTING[Astro.props.lang];
 ---
 
 <p class="suggest-provider">
@@ -21,4 +23,5 @@ const L = LOCALES[Astro.props.lang];
       </span>
     )
   }
+  {' '}<a href={privacy.path}>{privacy.text}</a>
 </p>

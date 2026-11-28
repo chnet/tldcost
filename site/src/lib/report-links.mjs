@@ -9,6 +9,7 @@
 //   blocks (repo-blocks.mjs).
 // All of it lives in src/lib/report.mjs.
 import {
+  PRIVACY_REPORTING,
   REPO_PUBLIC,
   REPORT_NOTES,
   REPORT_VIA,
@@ -61,9 +62,26 @@ export function reportLinksFor(via, repoPublic = REPO_PUBLIC) {
       if (!target) return;
       const lang = new URLSearchParams(query).get('lang') === 'en' ? 'en' : 'de';
       ctx.setField(node, 'url', target());
+      // the privacy policy's section on reports, in both routes (owner decision 7.2 and 8.2)
+      const privacy = PRIVACY_REPORTING[lang];
+      const privacyLink = {
+        type: 'link',
+        url: privacy.path,
+        children: [{ type: 'text', value: privacy.text }],
+      };
       if (via === 'github') {
         const notes = REPORT_NOTES[lang];
-        ctx.insertAfter(node, [{ type: 'text', value: ` (${notes.privacy} ${notes.noGithub})` }]);
+        ctx.insertAfter(node, [
+          { type: 'text', value: ` (${notes.privacy} ${notes.noGithub} ` },
+          privacyLink,
+          { type: 'text', value: ')' },
+        ]);
+      } else {
+        ctx.insertAfter(node, [
+          { type: 'text', value: ' (' },
+          privacyLink,
+          { type: 'text', value: ')' },
+        ]);
       }
     },
   };

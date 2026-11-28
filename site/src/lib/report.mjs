@@ -58,6 +58,21 @@ export const REPORT_NOTES = {
   },
 };
 
+/**
+ * Section 7 of the privacy policy („Fehler melden“ / „Reporting errors“), linked next to every
+ * report link of the site and in the issue forms (owner decision 7.2 and 8.2, „Link ergänzen“).
+ * `path` is the page with the heading id the build gives section 7; tests check that the id exists
+ * in the built page and that the issue forms link the same URL on the site origin. `text` is a
+ * placeholder until the approved wording; only that wording replaces it.
+ */
+export const PRIVACY_REPORTING = {
+  de: { path: '/datenschutz/#7-fehler-melden', text: 'PLATZHALTER: Datenschutz, Abschnitt 7' },
+  en: {
+    path: '/en/datenschutz/#7-reporting-errors',
+    text: 'PLACEHOLDER: privacy policy, section 7',
+  },
+};
+
 /** RFC 6068 mailto: subject and body percent-encoded (no `+` for spaces), CRLF line breaks. */
 export function mailto(/** @type {string} */ subject, /** @type {string[]} */ lines) {
   const body = lines.join('\r\n');

@@ -5,8 +5,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { DE, EN } from '../../src/i18n';
+import { SITE_ORIGIN } from '../../src/lib/api';
 import { reportLinksFor } from '../../src/lib/report-links.mjs';
 import {
+  PRIVACY_REPORTING,
   REPO_PUBLIC,
   REPORT_EMAIL,
   REPORT_NOTES,
@@ -137,10 +139,17 @@ describe('report-links (docs/pages)', () => {
     expect(run('mail', 'tldcost:repo/', true).url).toBe('https://github.com/chnet/tldcost');
   });
 
-  it('mail: tldcost:report/... become mailto links, nothing added', () => {
+  /** The privacy policy's section on reports as a link node (owner decision 7.2 and 8.2). */
+  const privacyNode = (lang: 'de' | 'en') => ({
+    type: 'link',
+    url: PRIVACY_REPORTING[lang].path,
+    children: [{ type: 'text', value: PRIVACY_REPORTING[lang].text }],
+  });
+
+  it('mail: tldcost:report/... become mailto links, then only the privacy link', () => {
     expect(run('mail', 'tldcost:report/anbieter')).toMatchObject({
       url: suggestProviderUrl('mail'),
-      after: [],
+      after: [{ type: 'text', value: ' (' }, privacyNode('de'), { type: 'text', value: ')' }],
     });
     expect(run('mail', 'tldcost:report/preis').url).toBe(correctionUrl(null, 'mail'));
   });
@@ -149,18 +158,26 @@ describe('report-links (docs/pages)', () => {
     const { de, en } = REPORT_NOTES;
     expect(run('github', 'tldcost:report/preis')).toMatchObject({
       url: correctionUrl(null, 'github'),
-      after: [{ type: 'text', value: ` (${de.privacy} ${de.noGithub})` }],
+      after: [
+        { type: 'text', value: ` (${de.privacy} ${de.noGithub} ` },
+        privacyNode('de'),
+        { type: 'text', value: ')' },
+      ],
     });
     expect(run('github', 'tldcost:report/anbieter?lang=en')).toMatchObject({
       url: suggestProviderUrl('github'),
-      after: [{ type: 'text', value: ` (${en.privacy} ${en.noGithub})` }],
+      after: [
+        { type: 'text', value: ` (${en.privacy} ${en.noGithub} ` },
+        privacyNode('en'),
+        { type: 'text', value: ')' },
+      ],
     });
   });
 
-  it('mail: ?lang=en resolves like the German placeholder, nothing added', () => {
+  it('mail: ?lang=en resolves like the German placeholder, with the English privacy link', () => {
     expect(run('mail', 'tldcost:report/preis?lang=en')).toMatchObject({
       url: correctionUrl(null, 'mail'),
-      after: [],
+      after: [{ type: 'text', value: ' (' }, privacyNode('en'), { type: 'text', value: ')' }],
     });
   });
 
@@ -170,5 +187,68 @@ describe('report-links (docs/pages)', () => {
       after: [],
       replaced: undefined,
     });
+  });
+});
+
+// Owner decision 7.2 and 8.2 („Link ergänzen“): the issue forms link section 7 of the privacy
+// policy, at the same URL as the site's report links, and stay valid GitHub issue forms.
+describe('privacy link in the issue forms', () => {
+  const FORMS = ['preis-falsch.yml', 'anbieter-vorschlagen.yml'];
+  const read = (name: string) =>
+    readFileSync(new URL(`../../../.github/ISSUE_TEMPLATE/${name}`, import.meta.url), 'utf8');
+
+  it('PRIVACY_REPORTING points at section 7 of the German and the English privacy policy', () => {
+    expect(PRIVACY_REPORTING.de.path).toBe('/datenschutz/#7-fehler-melden');
+    expect(PRIVACY_REPORTING.en.path).toBe('/en/datenschutz/#7-reporting-errors');
+  });
+
+  it('each form links both sections, absolute on the site origin, in its opening note', () => {
+    for (const form of FORMS) {
+      const { body } = parse(read(form)) as { body: { attributes: { value?: string } }[] };
+      const first = body[0]?.attributes.value ?? '';
+      for (const lang of ['de', 'en'] as const) {
+        const { path, text } = PRIVACY_REPORTING[lang];
+        expect(first, form).toContain(`[${text}](${SITE_ORIGIN}${path})`);
+      }
+    }
+  });
+
+  it('the forms keep the GitHub issue form schema (top-level keys, body element types, ids)', () => {
+    const TOP = ['name', 'description', 'title', 'labels', 'assignees', 'projects', 'type', 'body'];
+    const TYPES = ['markdown', 'textarea', 'input', 'dropdown', 'checkboxes'];
+    for (const form of FORMS) {
+      const doc = parse(read(form)) as Record<string, unknown>;
+      expect(
+        Object.keys(doc).filter((k) => !TOP.includes(k)),
+        form,
+      ).toEqual([]);
+      expect(typeof doc['name'], form).toBe('string');
+      expect(typeof doc['description'], form).toBe('string');
+      const body = doc['body'] as {
+        type: string;
+        id?: string;
+        attributes: Record<string, unknown>;
+        validations?: Record<string, unknown>;
+      }[];
+      expect(Array.isArray(body) && body.length > 0, form).toBe(true);
+      const ids = body.flatMap((e) => (e.id ? [e.id] : []));
+      expect(new Set(ids).size, form).toBe(ids.length);
+      for (const e of body) {
+        expect(TYPES, form).toContain(e.type);
+        if (e.type === 'markdown') {
+          expect(typeof e.attributes['value'], form).toBe('string');
+          expect(e.id, form).toBeUndefined();
+        } else {
+          expect(typeof e.attributes['label'], form).toBe('string');
+          expect(e.id ?? '', form).toMatch(/^[A-Za-z0-9_-]+$/);
+        }
+        expect(
+          Object.keys(e.validations ?? {}).filter((k) => k !== 'required'),
+          form,
+        ).toEqual([]);
+      }
+    }
+    const config = parse(read('config.yml')) as Record<string, unknown>;
+    expect(Object.keys(config).sort()).toEqual(['blank_issues_enabled', 'contact_links']);
   });
 });

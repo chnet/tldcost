@@ -1,6 +1,7 @@
 # Issue-Formular „Anbieter vorschlagen“. Die Website verlinkt es („Anbieter fehlt?“, Methodik), solange
 # REPORT_VIA in site/src/lib/report.mjs auf 'github' steht; bei 'mail' eine E-Mail mit denselben Feldern.
-# Der Hinweis am Anfang (öffentlich, keine personenbezogenen Daten) entspricht REPORT_NOTES dort.
+# Der Hinweis am Anfang (öffentlich, keine personenbezogenen Daten) entspricht REPORT_NOTES dort;
+# seine letzte Zeile verlinkt Abschnitt 7 der Datenschutzerklärung (PRIVACY_REPORTING dort).
 # Die IDs nicht umbenennen, ohne suggestProviderUrl() in site/ anzupassen.
 
 name: Anbieter vorschlagen
@@ -16,6 +17,8 @@ body:
         >
         > **Issues are public.** Please do not enter personal data (name, address, customer number, invoices,
         > screenshots with personal data). Without a GitHub account: email hello@chnet.solutions.
+        >
+        > [PLATZHALTER: Datenschutz, Abschnitt 7](https://tldcost.io/datenschutz/#7-fehler-melden) · [PLACEHOLDER: privacy policy, section 7](https://tldcost.io/en/datenschutz/#7-reporting-errors)
 
   - type: markdown
     attributes:

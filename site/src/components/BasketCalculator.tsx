@@ -24,7 +24,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { LocaleContext } from '../i18n/context';
 import type { Locale } from '../i18n/de';
 import type { BasketPayload } from '../lib/basket-payload';
-import type { NoteText } from '../lib/payload';
+import { NOTE_VAT_NOT_STATED, type NoteText } from '../lib/payload';
 import {
   BASKET_YEARS,
   MAX_BASKET_ROWS,
@@ -57,7 +57,6 @@ import '../styles/basket.css';
 const EXAMPLE = ['de', 'com', 'eu'];
 const EXAMPLE_COUNTS = [10, 3, 5];
 
-const NOTE_VAT_NOT_STATED = 'vat-not-stated';
 const NOTE_MONTHLY = 'unit-month';
 const NOTE_TRANSFER = 'transfer-assumption';
 const NOTE_MIX = 'mix';

@@ -14,7 +14,13 @@ import {
   schemaPath,
   SITE_ORIGIN,
 } from '../lib/api';
-import { REPORT_EMAIL, REPORT_VIA, correctionUrl, repoLink } from '../lib/report.mjs';
+import {
+  PRIVACY_REPORTING,
+  REPORT_EMAIL,
+  REPORT_VIA,
+  correctionUrl,
+  repoLink,
+} from '../lib/report.mjs';
 import { siteData } from '../lib/site-data';
 import Layout from '../layouts/Layout.astro';
 
@@ -117,7 +123,8 @@ const licensePage = lang === 'en' ? '/en/lizenz/' : '/lizenz/';
         {
           REPORT_VIA === 'github' &&
             ` ${L.m.detail.reportPrivacy} ${L.m.detail.noGithubHint(REPORT_EMAIL)}`
-        }
+        }{' '}
+        <a href={PRIVACY_REPORTING[lang].path}>{PRIVACY_REPORTING[lang].text}</a>
       </li>
     </ul>
 

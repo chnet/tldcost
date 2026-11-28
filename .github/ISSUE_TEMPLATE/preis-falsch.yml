@@ -19,7 +19,7 @@
 # URL-encode the values. Do not rename the file, the ids or the title prefix without changing the
 # link in site/ (the site is German, so the ids and the "[Korrektur]" prefix stay German).
 # The note at the top (issues are public, no personal data) matches REPORT_NOTES in
-# site/src/lib/report.mjs.
+# site/src/lib/report.mjs; its last line links section 7 of the privacy policy (PRIVACY_REPORTING there).
 
 name: Price or detail wrong
 description: A value in the table is wrong. Corrections are accepted only with a public source. (Deutsch ist auch willkommen.)
@@ -34,6 +34,8 @@ body:
         >
         > **Issues are public.** Please do not enter personal data (name, address, customer number, invoices,
         > screenshots with personal data). Without a GitHub account: email hello@chnet.solutions.
+        >
+        > [PLATZHALTER: Datenschutz, Abschnitt 7](https://tldcost.io/datenschutz/#7-fehler-melden) · [PLACEHOLDER: privacy policy, section 7](https://tldcost.io/en/datenschutz/#7-reporting-errors)
 
   - type: markdown
     attributes:

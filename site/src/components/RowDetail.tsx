@@ -12,7 +12,7 @@ import { useLocale } from '../i18n/context';
 import type { Locale } from '../i18n/de';
 import { COLUMN_BY_ID } from '../lib/columns';
 import type { PayloadRow, ProviderMeta, StatedPrice } from '../lib/payload';
-import { REPORT_EMAIL, REPORT_VIA } from '../lib/report.mjs';
+import { PRIVACY_REPORTING, REPORT_EMAIL, REPORT_VIA } from '../lib/report.mjs';
 import type { SortKey } from '../lib/sort';
 import type { Vat } from '../lib/url-state';
 import { columnText, contractNote, formatPerMonth, formatValue, reportUrl } from '../lib/view';
@@ -279,7 +279,9 @@ export default function RowDetail({
         </a>{' '}
         {REPORT_VIA === 'github'
           ? `${t.reportGithub(t.noGithubHint(REPORT_EMAIL))} ${t.reportPrivacy}`
-          : t.reportMail(REPORT_EMAIL)}
+          : t.reportMail(REPORT_EMAIL)}{' '}
+        {/* the privacy policy's section on reports (owner decision 7.2 and 8.2) */}
+        <a href={PRIVACY_REPORTING[L.lang].path}>{PRIVACY_REPORTING[L.lang].text}</a>
       </p>
     </div>
   );

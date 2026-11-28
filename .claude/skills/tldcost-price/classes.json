@@ -1,0 +1,15 @@
+{
+  "$comment": "Collection class per provider for the tldcost-price skill. Changed only by a reviewed pull request, together with docs/research/providers.md. classes.test.mjs checks it against data/providers/ and the scraper adapters.",
+  "automatic": [
+    "all-inkl",
+    "checkdomain",
+    "chnet-domains",
+    "domainfactory",
+    "hetzner",
+    "one-com",
+    "strato",
+    "united-domains"
+  ],
+  "automatic_maintainer_only": ["inwx", "netcup", "porkbun"],
+  "manual": ["aws-route53", "cloudflare", "dynadot", "host-europe", "ionos"]
+}

@@ -1,0 +1,11 @@
+{
+  "https://www.strato.de/robots.txt": {
+    "body": "User-agent: *\nDisallow: /apps/\nDisallow: /error/\nAllow: /apps/CustomerService\n"
+  },
+  "https://www.strato.de/domains/domain-kosten/": {
+    "file": "scraper/test/fixtures/strato/domain-kosten.html"
+  },
+  "https://www.strato.de/domains/": { "file": "scraper/test/fixtures/strato/domains.html" },
+  "https://www.strato.de/domains/io-domain/": { "file": "scraper/test/fixtures/strato/io.html" },
+  "https://www.strato.de/domains/ch-domain/": { "file": "scraper/test/fixtures/strato/ch.html" }
+}

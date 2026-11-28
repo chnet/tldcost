@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+// class-a-offline.mjs — tldcost-price skill, class "automatic": runs the repository's own scraper
+// (adapter, merge, 30 % gate, plausibility) in dry-run against saved pages only. No network: every
+// URL must be in the routes file; robots.txt without a route counts as 404 (no rules), any other
+// URL without a route fails the run. Data is read from a temporary copy of data/ and nothing is
+// written.
+//
+//   node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato --tlds io,ch
+//        --routes .claude/skills/tldcost-price/examples/strato-routes.json [--data-dir DIR]
+//
+// routes file: { "<url>": { "file": "<path from the repository root>" } | { "body": "<text>" },
+//                 optional "status" }
+// Exit 0 = no gate violation, 1 = gate violation (same rule as the scraper), 2 = bad usage.
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { REPO_ROOT, providerClass, readJson, repoModule } from './lib.mjs';
+
+/** Product token for runs by skill users (the operator's own runs use tldcost-bot). */
+export const SKILL_USER_AGENT = 'tldcost-skill/0.1.0 (+https://tldcost.io/methodik/)';
+
+/** fetch stand-in that serves only the routes; it never reaches the network. */
+export function offlineFetch(routes, root = REPO_ROOT) {
+  const calls = [];
+  const fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    const r = routes[url];
+    if (!r) {
+      if (new URL(url).pathname === '/robots.txt') return new Response('', { status: 404 });
+      throw new Error(`offline: no saved page for ${url} (this mode never uses the network)`);
+    }
+    const body =
+      r.file !== undefined
+        ? readFileSync(join(root, r.file))
+        : new TextEncoder().encode(r.body ?? '');
+    return new Response(body, { status: r.status ?? 200, headers: r.headers ?? {} });
+  };
+  return { fetch, calls };
+}
+
+export async function runOffline({ provider, tlds, routes, dataDir, root = REPO_ROOT, now }) {
+  const cls = providerClass(provider, root);
+  if (cls !== 'automatic' && cls !== 'automatic_maintainer_only') {
+    throw new Error(`${provider}: class ${cls}; only providers with a scraper adapter run here`);
+  }
+  const { ADAPTERS } = await repoModule('scraper/dist/adapters/index.js', root);
+  const { HttpClient } = await repoModule('scraper/dist/http.js', root);
+  const { run, exitCode } = await repoModule('scraper/dist/run.js', root);
+  const adapter = ADAPTERS.find((a) => a.id === provider);
+  if (!adapter) throw new Error(`${provider}: no scraper adapter`);
+  const { fetch, calls } = offlineFetch(routes, root);
+  let clock = 0;
+  const http = new HttpClient({
+    userAgent: SKILL_USER_AGENT,
+    fetch,
+    // virtual clock: the polite pauses are kept in order but nobody waits for saved pages
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+  });
+  const tmp = mkdtempSync(join(tmpdir(), 'tldcost-price-a-'));
+  try {
+    const data = join(tmp, 'data');
+    cpSync(dataDir ?? join(root, 'data'), data, { recursive: true });
+    const report = await run({
+      dataDir: data,
+      adapters: [adapter],
+      http,
+      tlds,
+      dryRun: true,
+      fx: false,
+      ...(now ? { now } : {}),
+    });
+    return { report, calls, exit: exitCode(report) };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+export async function main(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      provider: { type: 'string' },
+      tlds: { type: 'string' },
+      routes: { type: 'string' },
+      'data-dir': { type: 'string' },
+    },
+  });
+  if (!values.provider || !values.tlds || !values.routes) {
+    console.error(
+      'usage: class-a-offline.mjs --provider <id> --tlds a,b --routes <routes.json> [--data-dir DIR]',
+    );
+    return 2;
+  }
+  const { report, calls, exit } = await runOffline({
+    provider: values.provider,
+    tlds: values.tlds
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean),
+    routes: readJson(resolve(values.routes)),
+    dataDir: values['data-dir'] && resolve(values['data-dir']),
+  });
+  for (const v of report.violations)
+    console.error(`${v.kind.toUpperCase()} ${v.provider}/${v.tld}: ${v.reason}`);
+  console.log(
+    JSON.stringify(
+      {
+        requests: calls,
+        providers: report.providers,
+        changes: report.changes,
+        violations: report.violations,
+        plausibility: report.plausibility,
+      },
+      null,
+      2,
+    ),
+  );
+  return exit;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await main(process.argv.slice(2));
+}

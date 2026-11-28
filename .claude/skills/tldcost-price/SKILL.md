@@ -1,0 +1,96 @@
+---
+name: tldcost-price
+description: Turn a domain price that a person read on a registrar's public page into a tldcost offer record, check it, and prepare a pull request table or a "Price or detail wrong" issue.
+---
+
+<!--
+Prototype (draft). Open points, to be checked against the official docs before any release:
+TODO(unverified-1): whether skills on claude.ai have network access, and which hosts they can reach.
+  Until checked, the claude.ai use is "issue text only" (no repository checks).
+TODO(unverified-2): the full SKILL.md frontmatter reference for Claude Code (e.g. allowed-tools,
+  disable-model-invocation). Only name and description are used here; on claude.ai uploads they
+  are required, name at most 64 and description at most 200 characters.
+TODO(unverified-3): whether a project skill in .claude/skills/ loads without a trust prompt on the
+  first run after a clone.
+TODO(unverified-4): the Agent Skills overview of the Claude API was not read; API use is untested.
+-->
+
+# tldcost-price
+
+tldcost compares domain prices with a public source for every number. This skill helps a person bring a register, renew or transfer price for one TLD at one registrar into the tldcost data, in the exact format of `schema/offer.schema.json`, and hand it back through the normal contribution route (`.github/CONTRIBUTING.md`).
+
+## Hard rules (never break them)
+
+1. **No automated access to registrar pages from this skill.** Do not fetch a registrar page with a web tool, a script or a browser. Do not open, read, click or screenshot a page through browser control or computer use, not even the user's own browser. The person reads the page themselves and pastes the text.
+2. **No login, no secrets, no customer data.** Never ask for an account, an API token, a cookie or a password. Never put names, e-mail addresses, customer numbers or invoices into a file, an issue or a pull request.
+3. **Public source only.** The page must open without logging in. No coupon codes, no cart or checkout pages. "No public source, no change."
+4. **The class decides the route.** Look the provider up in `classes.json` (below). Never move a provider to another class; that is a reviewed repository change.
+5. **This skill never submits anything.** It does not open issues or pull requests and makes no call to GitHub. The person submits the text or the diff.
+6. **Never set `provider_verified`.** Maintainers set it.
+7. **Same rules for every provider**, including the portal operator's own offer.
+
+## Classes (`classes.json`)
+
+| Class | Meaning | What to do |
+|---|---|---|
+| `manual` | The registrar's page may not be read automatically (JavaScript app, bot protection, terms, no public price list). | Ask the person to read the page and paste the text. Run `manual-offer.mjs`. |
+| `automatic` | A scraper adapter reads the public price source in the weekly update. | Do not enter prices by hand. To show what the adapter reads from saved pages, run `class-a-offline.mjs` (no network). |
+| `automatic_maintainer_only` | Adapter exists, the terms check is still open. | Same as `automatic`, for maintainers only. |
+| not listed | Excluded provider (`collection.status` in `data/providers/<id>.json`) or unknown registrar. | Stop. Explain that a new provider needs research and a maintainer decision first. |
+
+## Class `manual`: step by step
+
+1. Ask the person for: provider id, TLD, the page URL, the time they read it (UTC), and the **verbatim** page text with the price, currency, VAT statement and term (at most 500 characters).
+2. Write a reading file (JSON). Amounts are typed exactly as on the page, as strings (`"0,99"`, `"11.62"`); each one must appear in `quote`. Use `null` for a price the page says is not available. Leave a key out only if the page does not cover it (the stored value is then kept and a warning is printed).
+
+   ```json
+   {
+     "provider": "<id from data/providers/>",
+     "tld": "<tld without dot>",
+     "source_url": "https://<public price page of the provider>",
+     "fetched_at": "<YYYY-MM-DDTHH:MM:SSZ, when the person read the page>",
+     "quote": "<verbatim page text with price, currency, VAT and term>",
+     "currency": "EUR",
+     "vat_included": true,
+     "unit": "month",
+     "register": "<amount>",
+     "register_regular": "<amount without promo>",
+     "renew": "<amount>",
+     "transfer": "<amount or null>",
+     "setup": "<amount>",
+     "promo": { "conditions": "<verbatim promo conditions>", "valid_until": null }
+   }
+   ```
+
+   - `vat_included`: `true` gross, `false` net, `null` only when the page makes no VAT statement (non-EU providers only).
+   - `unit`: `month` or `year`, as the page shows the price.
+   - Optional: `term_years`, `renewal_term_years` (1-10), `vat_rate_bp` (basis points, 1900 = 19 %), `confidence` (`medium` with a quote, default; or `low`).
+   - `promo` only for a public promo shown at that time, with its conditions; never a coupon.
+3. In a checkout of the repository (after `npm ci` and `npm run typecheck`), run:
+
+   ```sh
+   node .claude/skills/tldcost-price/scripts/manual-offer.mjs reading.json            # JSON report
+   node .claude/skills/tldcost-price/scripts/manual-offer.mjs reading.json --format pr
+   node .claude/skills/tldcost-price/scripts/manual-offer.mjs reading.json --format issue
+   ```
+
+   The script builds the offer with the scraper's own merge (stored contract, features and promo limits stay), runs `scripts/validate-data.mjs` on a temporary copy of `data/` and applies the scraper's 30 % rule. Exit codes: 0 ok, 1 validate-data findings, 2 reading refused, 3 gate hits.
+4. **Every gate hit must be shown to the person and copied into the pull request or issue.** A hit means a regular price or renewal changed by more than 30 %, or a setup or transfer fee rose by more than 30 % or from 0. A person must compare it with the source before anything is written.
+5. Hand back:
+   - with a fork and a checkout: `--write` writes `data/offers/<provider>/<tld>.json` and the price history; it refuses when there are findings, and needs `--human-checked` when there are gate hits. Then the person opens a pull request with the `--format pr` table and ticks the connection box if they work for the provider;
+   - without a checkout: the person submits the `--format issue` text through the "Price or detail wrong" form (one issue per field). The skill does not submit it.
+
+## Class `automatic`: offline only
+
+```sh
+node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato --tlds io,ch \
+  --routes .claude/skills/tldcost-price/examples/strato-routes.json
+```
+
+This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. The User-Agent for skill users is `tldcost-skill/<version> (+https://tldcost.io/methodik/)`. Live collection stays with the weekly update of the repository.
+
+## Installing (Claude Code)
+
+- In a clone of the repository, Claude Code loads project skills from `.claude/skills/` ([docs](https://code.claude.com/docs/en/skills)).
+- As a personal skill, copy this folder to `~/.claude/skills/tldcost-price/` ([docs](https://code.claude.com/docs/en/skills)). The scripts still need a checkout.
+- Install skills only from sources you trust, and review them before you enable them ([docs](https://support.claude.com/en/articles/12512180-using-skills-in-claude)).

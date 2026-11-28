@@ -122,7 +122,7 @@ Jeder Preis und jede Vertragsbedingung trägt:
 | `source_url` | öffentliche Seite des Anbieters, ohne Login abrufbar |
 | `fetched_at` | Zeitpunkt der Erhebung |
 | `method` | `api` (Preisliste/Schnittstelle des Anbieters), `scrape` (automatisch von der Webseite gelesen) oder `manual` (von Hand erfasst) |
-| `evidence_hash` | Prüfsumme der abgerufenen Seite oder Antwort |
+| `evidence_hash` | Prüfsumme der abgerufenen Seite oder Antwort; nur wenn tldcost die Seite selbst abgerufen hat (bei `api` und `scrape` immer, bei `manual` nur teilweise) |
 | `confidence` | `high`, `medium` oder `low`; Handeingaben ohne Beleg sind immer `low` |
 
 Seit der Veröffentlichung des Repositorys am 19.11.2026 ist jede Änderung an den Daten ein Commit im öffentlichen Repository; die Git-Historie ist seitdem die vollständige Preishistorie. Ältere Stände (seit 13.11.2026) liegen im privaten Vorgänger-Repository. Dazu führt `data/history/` je Angebot einen Preisverlauf mit einem Eintrag je Preisänderung (Datum und Quelle); er beginnt mit dem Datenstand vom November 2026, ältere Preise enthält er nicht.
@@ -134,6 +134,7 @@ Seit der Veröffentlichung des Repositorys am 19.11.2026 ist jede Änderung an d
 | A | strukturierte Preislisten oder Schnittstellen der Anbieter | wöchentlich (montags) |
 | B | öffentliche Preisseiten der Anbieter (automatisch gelesen) | wöchentlich (montags) |
 | C | Vertragsbedingungen und Funktionen aus AGB und Produktseiten, von Hand erfasst | Prüfung spätestens alle 90 Tage |
+| D | Preise, die tldcost von Hand von den Preisseiten der Anbieter überträgt | keine feste Frist; nach 30 Tagen als „veraltet“ markiert |
 
 Regeln für die automatische Erhebung:
 
@@ -143,7 +144,7 @@ Regeln für die automatische Erhebung:
 - Unser Abrufprogramm gibt sich im User-Agent als `tldcost-bot` zu erkennen, mit Link zum Projekt: `tldcost-bot (+https://tldcost.io/methodik/)`.
 - Ändert sich ein regulärer Preis (Jahr 1 ohne Aktion, Verlängerung) um mehr als 30 % oder steigt eine Gebühr für Einrichtung oder Transfer um mehr als 30 % oder erstmals über 0, übernehmen wir den neuen Wert nicht automatisch. Ein Mensch prüft ihn vorher.
 - Aktionspreise lösen diese Prüfung nicht aus, weil Aktionen laufend beginnen und enden. Wir übernehmen sie automatisch mit Badge, aber nur mit Angabe zu Laufzeit oder Bedingungen (siehe [Aktionspreise](#aktionspreise)).
-- Schlägt eine Erhebung fehl, bleibt der letzte geprüfte Wert stehen. Der Datenstand ist bei jedem Wert sichtbar.
+- Schlägt eine Erhebung fehl, bleibt der letzte geprüfte Wert stehen. Der Datenstand ist bei jedem Wert sichtbar. Ist ein Wert älter als 14 Tage, markiert tldcost ihn beim Datenstand als „veraltet“; bei von Hand übertragenen Preisen erst nach 30 Tagen.
 
 ## Erhebung je Anbieter
 

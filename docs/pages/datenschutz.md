@@ -50,7 +50,7 @@ Vertragspartner ist die Amazon Web Services EMEA SARL, 38 Avenue John F. Kennedy
 
 **Drittland:** Soweit CloudFront Daten außerhalb der EU verarbeitet, gelten die Standardvertragsklauseln im Auftragsverarbeitungsvertrag mit AWS. AWS ist außerdem unter dem EU-US Data Privacy Framework zertifiziert (Art. 45 DSGVO).
 
-**tldcost.de:** Dieser Abschnitt gilt auch für Aufrufe von tldcost.de und www.tldcost.de, die CloudFront ohne eigene Inhalte auf tldcost.io weiterleitet.
+**tldcost.de:** Dieser Abschnitt gilt auch für Aufrufe von tldcost.de und <span>www</span>.tldcost.de, die CloudFront ohne eigene Inhalte auf tldcost.io weiterleitet.
 
 ## 3. Keine Cookies, kein Speichern auf Ihrem Gerät
 

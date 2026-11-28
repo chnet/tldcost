@@ -2,7 +2,7 @@
 title: Privacy policy
 slug: datenschutz
 lang: en
-source_sha256: 'f44f1bd179d9e4c4acd2ce391726ed51d381e2b0c07c3eb76c94deeea9e57e98'
+source_sha256: '30ccb78468639e9fd42b0a9acce12b02e5f3a58a16274f2cd4b39b4bc1318d53'
 ---
 
 <!--
@@ -53,7 +53,7 @@ The contracting party is Amazon Web Services EMEA SARL, 38 Avenue John F. Kenned
 
 **Third countries:** where CloudFront processes data outside the EU, the standard contractual clauses in the data processing agreement with AWS apply. AWS is also certified under the EU-US Data Privacy Framework (Art. 45 GDPR).
 
-**tldcost.de:** this section also applies to requests to tldcost.de and www.tldcost.de, which CloudFront redirects to tldcost.io without serving any content of its own.
+**tldcost.de:** this section also applies to requests to tldcost.de and <span>www</span>.tldcost.de, which CloudFront redirects to tldcost.io without serving any content of its own.
 
 ## 3. No cookies, nothing stored on your device
 

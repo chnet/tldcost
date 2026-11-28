@@ -2,7 +2,7 @@
 title: Methodology
 slug: methodik
 lang: en
-source_sha256: "259be2ed2af68372f3817a3f4cdb489996604a880c1eb93ec69dd71b206ca565"
+source_sha256: "a6baf7211eb6f3b6cb030581ab30a48ab0bc13aef6d6e17728bd443f229a16db"
 ---
 
 # Methodology
@@ -124,7 +124,7 @@ Every price and every contract term carries:
 | `source_url` | public page of the provider, available without a login |
 | `fetched_at` | time of collection |
 | `method` | `api` (provider’s price list or interface), `scrape` (read automatically from the website) or `manual` (entered by hand) |
-| `evidence_hash` | checksum of the fetched page or response |
+| `evidence_hash` | checksum of the fetched page or response; only when tldcost fetched the page itself (always for `api` and `scrape`, only in part for `manual`) |
 | `confidence` | `high`, `medium` or `low`; manual entries without evidence are always `low` |
 
 Since the publication of the repository on 19 Nov 2026, every change to the data is a commit in the public repository; since then, the Git history is the complete price history. Older states (since 13 Nov 2026) are in the private predecessor repository. In addition, `data/history/` keeps a price history per offer, with one entry per price change (date and source); it starts with the data as of November 2026 and holds no older prices.
@@ -136,6 +136,7 @@ Since the publication of the repository on 19 Nov 2026, every change to the data
 | A | structured price lists or interfaces of the providers | weekly (Mondays) |
 | B | public price pages of the providers (read automatically) | weekly (Mondays) |
 | C | contract terms and features from terms and conditions and product pages, entered by hand | checked at least every 90 days |
+| D | prices that tldcost copies by hand from the providers’ price pages | no fixed interval; marked “out of date” after 30 days |
 
 Rules for the automatic collection:
 
@@ -145,7 +146,7 @@ Rules for the automatic collection:
 - Our fetcher identifies itself in the user agent as `tldcost-bot`, with a link to the project: `tldcost-bot (+https://tldcost.io/methodik/)`.
 - If a regular price (year 1 without a promotion, renewal) changes by more than 30%, or a setup or transfer fee rises by more than 30% or from 0, we do not take the new value over automatically. A person checks it first.
 - Promotional prices do not trigger this check, because promotions start and end all the time. We take them over automatically with a badge, but only with a statement of their period or conditions (see [Promotional prices](#promotional-prices)).
-- If a collection fails, the last checked value stays. The date of the data (“Data as of”) is shown for every value.
+- If a collection fails, the last checked value stays. The date of the data (“Data as of”) is shown for every value. If a value is older than 14 days, tldcost marks it “out of date” next to that date; for prices copied by hand, only after 30 days.
 
 ## Collection per provider
 

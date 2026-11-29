@@ -17,6 +17,8 @@ const FORMS = readdirSync(new URL('ISSUE_TEMPLATE/', GITHUB))
   .filter((f) => f.endsWith('.yml'))
   .map((f) => `ISSUE_TEMPLATE/${f}`);
 const TEMPLATES = [...FORMS, 'PULL_REQUEST_TEMPLATE.md'];
+// a line that mentions the licence, in any common spelling
+const LICENCE = /CC[\s-]*BY|Creative Commons/i;
 
 type Body = {
   type: string;
@@ -45,9 +47,23 @@ describe('contributor statement', () => {
     for (const t of TEMPLATES) {
       for (const line of read(t)
         .split('\n')
-        .filter((l) => l.includes('CC BY'))) {
+        .filter((l) => LICENCE.test(l))) {
         expect(line.includes(EN) || line.includes(DE), `${t}: ${line.trim()}`).toBe(true);
       }
     }
+  });
+
+  it('finds a mention of the licence in other spellings too', () => {
+    for (const line of [
+      'CC-BY 4.0',
+      'cc by 4.0',
+      'CCBY',
+      'Creative Commons Attribution 4.0',
+      EN,
+      DE,
+    ]) {
+      expect(LICENCE.test(line), line).toBe(true);
+    }
+    expect(LICENCE.test('The source is public and can be opened without logging in.')).toBe(false);
   });
 });

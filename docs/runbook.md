@@ -62,7 +62,7 @@ dig +norec SOA tldcost.io @"$R53_NS"
 **3a. Deploy the certificate stack**
 
 ```bash
-npx cdk deploy tldcost-cert -c account=<account> --profile <profile>
+npx cdk deploy tldcost-cert --exclusively -c account=<account> --profile <profile>
 ```
 
 CloudFormation creates the certificate and **waits** until ACM has validated it. The terminal stays open during this time. Run 3b and 3c in parallel in a second terminal.
@@ -208,7 +208,7 @@ For now, the only trigger is `workflow_dispatch`. Check: `curl -sI https://tldco
    ```bash
    cd infra
    npx cdk diff tldcost-cert -c account=<account> --profile <profile> --no-change-set
-   npx cdk deploy tldcost-cert -c account=<account> --profile <profile>
+   npx cdk deploy tldcost-cert --exclusively -c account=<account> --profile <profile>
    ```
 
 4. **Validation CNAMEs of generation 2** (second terminal, while step 3 waits):
@@ -260,7 +260,7 @@ Then diff (only `Certificate…` and the output `CertificateArn` are removed) an
 
 ```bash
 npx cdk diff tldcost-cert -c account=<account> --profile <profile> --no-change-set
-npx cdk deploy tldcost-cert -c account=<account> --profile <profile>
+npx cdk deploy tldcost-cert --exclusively -c account=<account> --profile <profile>
 ```
 
 After that deploy there is no rollback to generation 1. Steps 1 to 8 above are the history of the switch; for a later change of the alternate domains see [`infra/README.md`](../infra/README.md#alternate-domains-bluegreen-certificate).

@@ -195,7 +195,7 @@ For now, the only trigger is `workflow_dispatch`. Check: `curl -sI https://tldco
 
 ### Infrastructure
 
-**Revert an infra change:** Revert the commit in `infra/` and run `cdk deploy` locally (step 3a or 4), after approval by the operator.
+**Revert an infra change:** Revert the commit in `infra/` and run `cdk deploy` locally (step 3a or 4), after approval by the operator. Exception: a revert of the removal of certificate generation 1 does not bring the old certificate back; its deploy creates a NEW certificate for `tldcost.io` and `www.tldcost.io`, with new validation CNAMEs (step 3b).
 
 ## Alternate domain tldcost.de (blue/green certificate)
 
@@ -226,7 +226,7 @@ For now, the only trigger is `workflow_dispatch`. Check: `curl -sI https://tldco
 
    ```bash
    ARN1=$(aws cloudformation describe-stacks --stack-name tldcost-cert --region us-east-1 --profile <profile> \
-     --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" --output text)   # keep for the rollback
+     --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" --output text)   # history: that rollback no longer exists
    npx cdk diff tldcost -c account=<account> -c siteRegion="$SITE_REGION" -c certificateArn="$ARN2" --profile <profile> --no-change-set
    npx cdk deploy tldcost -c account=<account> -c siteRegion="$SITE_REGION" -c certificateArn="$ARN2" --profile <profile>
    ```
@@ -244,7 +244,19 @@ For now, the only trigger is `workflow_dispatch`. Check: `curl -sI https://tldco
    dig +short CAA tldcost.de
    ```
 
-**Generation 1 removed** (a separate change at the earliest a week after a successful check): before its deploy, confirm that the distribution uses generation 2 (`aws cloudfront get-distribution-config --id <DistributionId> --query DistributionConfig.ViewerCertificate.ACMCertificateArn`, expected: the output `CertificateWithAlternatesArn`). Then diff (only `Certificate…` and the output `CertificateArn` are removed) and deploy `tldcost-cert`:
+**Generation 1 removed** (a separate change at the earliest a week after a successful check). Before its deploy, the operator checks two things:
+
+1. The distribution uses generation 2: `aws cloudfront get-distribution-config --id <DistributionId> --query DistributionConfig.ViewerCertificate.ACMCertificateArn` returns the output `CertificateWithAlternatesArn`.
+2. Generation 1 is not in use. Otherwise CloudFormation cannot delete it during the cleanup:
+
+   ```bash
+   ARN1=$(aws cloudformation describe-stack-resources --stack-name tldcost-cert --region us-east-1 --profile <profile> \
+     --query "StackResources[?ResourceType=='AWS::CertificateManager::Certificate' && starts_with(LogicalResourceId, 'Certificate') && !starts_with(LogicalResourceId, 'CertificateWithAlternates')].PhysicalResourceId | [0]" --output text)
+   aws acm describe-certificate --certificate-arn "$ARN1" --region us-east-1 --profile <profile> \
+     --query Certificate.InUseBy   # expected: [] (empty); otherwise stop
+   ```
+
+Then diff (only `Certificate…` and the output `CertificateArn` are removed) and deploy `tldcost-cert`:
 
 ```bash
 npx cdk diff tldcost-cert -c account=<account> --profile <profile> --no-change-set

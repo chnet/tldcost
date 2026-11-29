@@ -28,6 +28,7 @@ import {
   keepUnknown,
   parseAmount,
   providerClass,
+  unsafeChar,
   readJson,
   repoModule,
   loadClasses,
@@ -67,15 +68,15 @@ const PERSONAL = [/@/, /\bIBAN\b/i, /kundennummer|customer (number|id)|rechnungs
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?Z$/;
 const DAY_MS = 86400000;
 /**
- * true when the text has a line break, tab or other control character: U+0000 to U+001F, DEL
- * (U+007F) and the Unicode line and paragraph separators U+2028 and U+2029, which some renderers
- * show as a line break. A --delist reason is one plain line.
+ * Error for a public text field (--delist reason, quote, promo.conditions) with a character that
+ * breaks a line or a table row, reorders the text or cannot be seen (lib.mjs unsafeChar), or null.
  */
-const hasControl = (text) =>
-  [...text].some((c) => {
-    const code = c.charCodeAt(0);
-    return code < 0x20 || code === 0x7f || code === 0x2028 || code === 0x2029;
-  });
+function unsafeTextError(field, text) {
+  const u = unsafeChar(text);
+  return u
+    ? `${field} contains ${u.code} (${u.kind}): plain text on one line only, without control, format or invisible characters`
+    : null;
+}
 /**
  * Price fields that a reading may turn from a known amount into null only with an explicit
  * `delist` reason: a forgotten null in a reading would otherwise erase the price without a gate hit
@@ -150,14 +151,8 @@ export async function buildManualOffer(
       return { ok: false, errors: ['--delist needs a reason, e.g. "TLD no longer offered"'] };
     }
     // the reason goes into the pull request text: one line, so it cannot add table rows or headings
-    if (hasControl(delist)) {
-      return {
-        ok: false,
-        errors: [
-          '--delist reason must be one line without line breaks, tabs or control characters',
-        ],
-      };
-    }
+    const unsafe = unsafeTextError('--delist reason', delist);
+    if (unsafe) return { ok: false, errors: [unsafe] };
     if (delist.length > 200 || personalData(delist)) {
       return {
         ok: false,
@@ -247,6 +242,8 @@ export async function buildManualOffer(
   if (!quote.trim())
     errors.push('quote is required: the verbatim page text with price, currency, VAT and term');
   if (quote.length > 500) errors.push('quote is longer than 500 characters');
+  const unsafeQuote = unsafeTextError('quote', quote);
+  if (unsafeQuote) errors.push(unsafeQuote);
   if (personalData(quote)) {
     errors.push(
       'quote looks like it contains personal data (e-mail, IBAN, customer or invoice number)',
@@ -319,6 +316,8 @@ export async function buildManualOffer(
       if (personalData(p.conditions)) {
         errors.push('promo.conditions looks like it contains personal data');
       }
+      const unsafePromo = unsafeTextError('promo.conditions', p.conditions);
+      if (unsafePromo) errors.push(unsafePromo);
       if (promo.valid_until !== null && !/^\d{4}-\d{2}-\d{2}$/.test(promo.valid_until)) {
         errors.push('promo.valid_until must be YYYY-MM-DD or null');
       }

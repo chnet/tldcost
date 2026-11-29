@@ -762,8 +762,12 @@ describe('--delist reason is one plain line', () => {
     );
   const withDelist = (delist) =>
     buildManualOffer(reading(), { now: NOW, dataDir: fixture.dataDir, delist });
-  const ONE_LINE =
-    '--delist reason must be one line without line breaks, tabs or control characters';
+  const ONE_LINE = (code, kind) =>
+    `--delist reason contains ${code} (${kind}): plain text on one line only, without control, format or invisible characters`;
+  const codeOf = (s) => {
+    const ch = [...s].find((c) => c.codePointAt(0) < 0x20 || c.codePointAt(0) > 0x7e);
+    return `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+  };
 
   it('refuses line breaks, tabs and control characters, so the reason cannot add table rows', async () => {
     for (const bad of [
@@ -777,26 +781,21 @@ describe('--delist reason is one plain line', () => {
     ]) {
       const r = await withDelist(bad);
       assert.equal(r.ok, false, JSON.stringify(bad));
-      assert.deepEqual(r.errors, [ONE_LINE], JSON.stringify(bad));
+      assert.deepEqual(r.errors, [ONE_LINE(codeOf(bad), 'control character')], JSON.stringify(bad));
     }
   });
 
-  for (const [name, ch] of [
-    ['DEL (U+007F)', '\u007f'],
-    ['line separator (U+2028)', '\u2028'],
-    ['paragraph separator (U+2029)', '\u2029'],
+  for (const [name, ch, kind] of [
+    ['DEL (U+007F)', '\u007f', 'control character'],
+    ['line separator (U+2028)', '\u2028', 'line or paragraph separator'],
+    ['paragraph separator (U+2029)', '\u2029', 'line or paragraph separator'],
   ]) {
     it(`refuses ${name}, which some renderers show as a line break or hide`, async () => {
       const r = await withDelist(`ok${ch}| fake | row |`);
       assert.equal(r.ok, false);
-      assert.deepEqual(r.errors, [ONE_LINE]);
+      assert.deepEqual(r.errors, [ONE_LINE(codeOf(ch), kind)]);
     });
   }
-
-  it('takes the characters next to the refused ones (U+0020, U+007E, U+00A0, U+2027, U+202A)', async () => {
-    const r = await withDelist('ok \u007e\u00a0\u2027\u202a end');
-    assert.equal(r.ok, true, JSON.stringify(r.errors));
-  });
 
   it('takes a plain line with punctuation, umlauts and the 200-character limit', async () => {
     for (const good of ['TLD wird nicht mehr angeboten (Seite geprüft).', 'x'.repeat(200)]) {
@@ -843,5 +842,129 @@ describe('manual-offer CLI: argument errors', () => {
   it('names the option in the message', () => {
     assert.match(run(['reading.json', '--delist']).stderr, /--delist/);
     assert.match(run(['reading.json', '--no-such-option']).stderr, /--no-such-option/);
+  });
+});
+
+describe('public text fields: no control, format or invisible characters (by Unicode property)', () => {
+  // Representatives of each property, all assigned in Unicode 6.3 or earlier, with a property that
+  // has not changed since: the tests do not depend on the Unicode version of the ICU in Node and
+  // never count the whole range. [character, Unicode version it was assigned in]
+  const CLASSES = [
+    [
+      'control character', // Cc: C0, DEL, C1
+      [
+        ['\u0000', '1.1'],
+        ['\u0009', '1.1'],
+        ['\u000a', '1.1'],
+        ['\u001f', '1.1'],
+        ['\u007f', '1.1'],
+        ['\u0080', '1.1'],
+        ['\u0085', '1.1'],
+        ['\u009f', '1.1'],
+      ],
+    ],
+    [
+      'line or paragraph separator', // Zl, Zp
+      [
+        ['\u2028', '1.1'],
+        ['\u2029', '1.1'],
+      ],
+    ],
+    [
+      'format character', // Cf: bidi, zero-width, tag characters, invisible operators
+      [
+        ['\u200b', '1.1'],
+        ['\u200d', '1.1'],
+        ['\u200e', '1.1'],
+        ['\u202e', '1.1'],
+        ['\u2060', '3.2'],
+        ['\u2062', '3.2'],
+        ['\u2066', '6.3'],
+        ['\u206a', '1.1'],
+        ['\u061c', '6.3'],
+        ['\ufeff', '1.1'],
+        ['\u0600', '4.0'], // Cf, not default ignorable
+        ['\ufff9', '3.0'], // Cf, not default ignorable
+        ['\u{e0001}', '3.1'],
+        ['\u{e0041}', '3.1'], // tag A: hidden ASCII text
+        ['\u{e007f}', '3.1'],
+      ],
+    ],
+    [
+      'invisible character', // Default_Ignorable_Code_Point outside Cc/Cf: fillers, selectors
+      [
+        ['\u3164', '1.1'],
+        ['\u115f', '1.1'],
+        ['\u034f', '3.2'],
+        ['\ufe0f', '3.2'],
+        ['\u{e0100}', '4.0'],
+      ],
+    ],
+  ];
+  // allowed: soft hyphen (the exception), spaces, neighbours of refused characters, page text, an
+  // emoji without a variation selector
+  const ALLOWED = ' ~\u00ad\u00a0\u202f\u200a\u2010\u2027\u2030\uff01 € – „“ äöüß 😀';
+  const hex = (ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+  const message = (field, ch, kind) =>
+    `${field} contains ${hex(ch)} (${kind}): plain text on one line only, without control, format or invisible characters`;
+  const promo = (conditions) => ({ promo: { conditions, valid_until: null } });
+  const noNullReading = () =>
+    Object.fromEntries(
+      Object.entries(
+        base({ register: '0,99', register_regular: undefined, promo: undefined, renew: null }),
+      ).filter(([, v]) => v !== undefined),
+    );
+  // each field with a reading that is valid apart from the text under test
+  const FIELDS = [
+    ['--delist reason', (text) => [noNullReading(), { delist: text }]],
+    ['quote', (text) => [base({ quote: `${QUOTE} ${text}` }), {}]],
+    [
+      'promo.conditions',
+      (text) => [base(promo(`Test promo: one domain per customer. ${text}`)), {}],
+    ],
+  ];
+  const run = ([reading, extra]) =>
+    buildManualOffer(reading, { now: NOW, dataDir: fixture.dataDir, ...extra });
+
+  it('uses only representatives from Unicode 6.3 or earlier (no full-range count)', () => {
+    for (const [kind, chars] of CLASSES) {
+      for (const [ch, since] of chars) {
+        assert.ok(Number(since) <= 6.3, `${kind} ${hex(ch)} since ${since}`);
+      }
+    }
+  });
+
+  for (const [field, make] of FIELDS) {
+    for (const [kind, chars] of CLASSES) {
+      it(`${field}: refuses every ${kind}`, async () => {
+        for (const [ch] of chars) {
+          const r = await run(make(`a${ch}b`));
+          assert.equal(r.ok, false, `${field} ${hex(ch)}`);
+          assert.ok(
+            r.errors.includes(message(field, ch, kind)),
+            `${field} ${hex(ch)}: ${JSON.stringify(r.errors)}`,
+          );
+        }
+      });
+    }
+    it(`${field}: takes the soft hyphen, spaces, page text and an emoji`, async () => {
+      const r = await run(make(ALLOWED));
+      assert.equal(r.ok, true, JSON.stringify(r.errors));
+    });
+  }
+
+  it('names the first unsafe character only, and keeps the other rules of each field', async () => {
+    const r = await run(FIELDS[1][1]('\u{e0041}\u2028'));
+    assert.deepEqual(
+      r.errors.filter((e) => e.startsWith('quote contains')),
+      [message('quote', '\u{e0041}', 'format character')],
+    );
+    // length and personal data of quote and promo are checked as before, next to the new rule
+    const long = await run([base({ quote: `${QUOTE}${'x'.repeat(500)}\u2028` }), {}]);
+    assert.ok(long.errors.includes('quote is longer than 500 characters'));
+    assert.ok(long.errors.includes(message('quote', '\u2028', 'line or paragraph separator')));
+    const mail = await run([base(promo('Mail a@b.example\u3164')), {}]);
+    assert.ok(mail.errors.includes('promo.conditions looks like it contains personal data'));
+    assert.ok(mail.errors.includes(message('promo.conditions', '\u3164', 'invisible character')));
   });
 });

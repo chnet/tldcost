@@ -19,6 +19,49 @@ export function htmlFiles(dir) {
     .map((d) => join(d.parentPath, d.name));
 }
 
+export const SCHEMAS = ['offer', 'provider', 'fx'];
+const REPO_SCHEMA = (name) => new URL(`../../schema/${name}.schema.json`, import.meta.url);
+
+/**
+ * The OpenAPI document and the served schemas agree with the repository: each served schema is the
+ * repository schema with only $id changed to its URL under /api/v1/schema/, the schema name enum
+ * lists exactly the served files, and the external $refs are exactly the served schema URLs.
+ */
+export function contractFindings(
+  openapi,
+  served,
+  files,
+  repo = (n) => JSON.parse(readFileSync(REPO_SCHEMA(n), 'utf8')),
+) {
+  const out = [];
+  const names = openapi.paths?.['/schema/{name}.schema.json']?.get?.parameters?.[0]?.schema?.enum;
+  const servedNames = files
+    .filter((f) => f.endsWith('.schema.json'))
+    .map((f) => f.slice(0, -'.schema.json'.length))
+    .sort();
+  if (!isDeepStrictEqual([...(names ?? [])].sort(), servedNames))
+    out.push(`openapi.json: schema names ${names} != served files ${servedNames}`);
+  const refs = new Set();
+  JSON.stringify(openapi, (k, v) => {
+    if (k === '$ref' && typeof v === 'string' && !v.startsWith('#')) refs.add(v);
+    return v;
+  });
+  const urls = SCHEMAS.map((n) => `${SITE}/api/v1/schema/${n}.schema.json`);
+  for (const [i, n] of SCHEMAS.entries()) {
+    const own = repo(n);
+    if (served[i].$id !== urls[i])
+      out.push(`schema/${n}.schema.json: $id ${served[i].$id}, expected ${urls[i]}`);
+    if (!isDeepStrictEqual({ ...served[i], $id: own.$id }, own))
+      out.push(
+        `schema/${n}.schema.json: differs from schema/${n}.schema.json in the repository (other than $id)`,
+      );
+    if (!refs.has(urls[i])) out.push(`openapi.json: no $ref to ${urls[i]}`);
+  }
+  for (const r of refs)
+    if (!urls.includes(r)) out.push(`openapi.json: $ref ${r} is not a served schema`);
+  return out;
+}
+
 export function check(distArg, dataArg) {
   const dist = resolve(distArg);
   const errors = [];
@@ -28,8 +71,22 @@ export function check(distArg, dataArg) {
 
   const openapi = read('openapi.json');
   for (const e of validateOpenApi(openapi)) fail(`openapi.json: ${e}`);
-  const schemas = ['offer', 'provider', 'fx'].map((n) => read(`schema/${n}.schema.json`));
-  const validate = responseValidator(openapi, schemas);
+  const schemas = SCHEMAS.map((n) => read(`schema/${n}.schema.json`));
+  for (const e of contractFindings(openapi, schemas, readdirSync(join(api, 'schema')))) fail(e);
+  // A $ref that does not resolve (e.g. to a schema that is not served) makes ajv throw when a
+  // response schema is first compiled: report it once instead of stopping the whole check.
+  const compiled = responseValidator(openapi, schemas);
+  let compileError = false;
+  const validate = (component, body) => {
+    if (compileError) return [];
+    try {
+      return compiled(component, body);
+    } catch (err) {
+      compileError = true;
+      fail(`openapi.json: response schemas do not compile: ${err.message}`);
+      return [];
+    }
+  };
 
   const all = read('all.json');
   for (const e of validate('AllResponse', all)) fail(`all.json: ${e}`);
@@ -67,6 +124,9 @@ export function check(distArg, dataArg) {
   if (!isDeepStrictEqual(pages.sort(), expected))
     fail(`tld/*/: ${pages} != TLDs in data ${expected}`);
   if (!isDeepStrictEqual(tlds.tlds.map((t) => t.tld).sort(), expected)) fail('tlds.json: TLD list');
+  const tldEnum = openapi.paths?.['/offers/{tld}.json']?.get?.parameters?.[0]?.schema?.enum;
+  if (!isDeepStrictEqual([...(tldEnum ?? [])].sort(), expected))
+    fail(`openapi.json: tld enum ${tldEnum} != TLDs in data ${expected}`);
   for (const tld of files) {
     const doc = read(`offers/${tld}.json`);
     for (const e of validate('TldResponse', doc)) fail(`offers/${tld}.json: ${e}`);

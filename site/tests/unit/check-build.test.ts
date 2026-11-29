@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { check } from '../build-checks.mjs';
+import { check, contractFindings, SCHEMAS } from '../build-checks.mjs';
 import { FIXTURE_DATA, fixtureDist, page, removeFixtureDists } from './helpers/fixture-dist';
 
 afterAll(removeFixtureDists);
@@ -173,5 +173,91 @@ describe('check-build.mjs command line', () => {
     const r = cli(...args);
     expect(r.status).toBe(2);
     expect(r.stderr).toBe('usage: node tests/check-build.mjs <dist> <data> [<dist> <data> ...]\n');
+  });
+});
+
+describe('OpenAPI contract (served schemas, $refs, enums)', () => {
+  const openapi = (d: ReturnType<typeof fixtureDist>) => readJson(d.dir, 'api/v1/openapi.json');
+  const getParam = (o: Record<string, unknown>, path: string) =>
+    (o.paths as Record<string, { get: { parameters: { schema: { enum: string[] } }[] } }>)[path]!
+      .get.parameters[0]!.schema;
+
+  it('accepts the served schemas, which differ from the repository only in $id', () => {
+    const d = fixtureDist();
+    expect(
+      contractFindings(
+        openapi(d),
+        SCHEMAS.map((n) => readJson(d.dir, `api/v1/schema/${n}.schema.json`)),
+        SCHEMAS.map((n) => `${n}.schema.json`),
+      ),
+    ).toEqual([]);
+  });
+
+  it('finds a served schema whose content differs from the repository', () => {
+    expect(
+      findings((d) => {
+        const s = readJson(d.dir, 'api/v1/schema/offer.schema.json');
+        s.title = 'changed';
+        d.write('api/v1/schema/offer.schema.json', s);
+      }),
+    ).toContain(
+      'schema/offer.schema.json: differs from schema/offer.schema.json in the repository (other than $id)',
+    );
+  });
+
+  it('finds a served schema with the repository $id', () => {
+    expect(
+      findings((d) => {
+        const s = readJson(d.dir, 'api/v1/schema/fx.schema.json');
+        s.$id = 'https://raw.githubusercontent.com/chnet/tldcost/main/schema/fx.schema.json';
+        d.write('api/v1/schema/fx.schema.json', s);
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /^schema\/fx\.schema\.json: \$id .* expected https:\/\/tldcost\.io\/api\/v1\/schema\/fx\.schema\.json$/,
+        ),
+      ]),
+    );
+  });
+
+  it('finds a TLD enum that does not match the offer files', () => {
+    expect(
+      findings((d) => {
+        const o = openapi(d);
+        const p = getParam(o, '/offers/{tld}.json');
+        p.enum = p.enum.slice(1);
+        d.write('api/v1/openapi.json', o);
+      }),
+    ).toEqual(expect.arrayContaining([expect.stringMatching(/^openapi\.json: tld enum /)]));
+  });
+
+  it('finds a schema name enum that does not match the served files', () => {
+    expect(
+      findings((d) => {
+        const o = openapi(d);
+        getParam(o, '/schema/{name}.schema.json').enum.push('extra');
+        d.write('api/v1/openapi.json', o);
+      }),
+    ).toEqual(expect.arrayContaining([expect.stringMatching(/^openapi\.json: schema names /)]));
+  });
+
+  it('reports a $ref to a schema that is not served, without stopping the check', () => {
+    const errors = findings((d) => {
+      const text = JSON.stringify(openapi(d)).replaceAll(
+        'https://tldcost.io/api/v1/schema/fx.schema.json',
+        'https://example.org/fx.schema.json',
+      );
+      d.write('api/v1/openapi.json', JSON.parse(text) as object);
+      d.remove('404.html');
+    });
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        'openapi.json: $ref https://example.org/fx.schema.json is not a served schema',
+        'openapi.json: no $ref to https://tldcost.io/api/v1/schema/fx.schema.json',
+        expect.stringMatching(/^openapi\.json: response schemas do not compile: /),
+        '404.html missing',
+      ]),
+    );
   });
 });

@@ -76,32 +76,32 @@ describe('table-regions', () => {
   it('names a table after the nearest heading, with nested inline text', () => {
     expect(
       regions([heading(text('Preise '), { type: 'strong', children: [text('2026')] }), table]),
-    ).toEqual(['Tabelle: Preise 2026']);
+    ).toEqual(['Preise 2026']);
   });
 
   it('numbers further tables of the same section and starts again per heading', () => {
     expect(regions([heading(text('A')), table, table, heading(text('B')), table])).toEqual([
-      'Tabelle: A',
-      'Tabelle 2: A',
-      'Tabelle: B',
+      'A',
+      'A (2)',
+      'B',
     ]);
   });
 
   it('uses a default name before any heading and keeps the label on an empty heading', () => {
     expect(regions([table, heading(text('A')), heading(text('  ')), table])).toEqual([
-      'Tabelle: Tabelle',
-      'Tabelle: A',
+      'Tabelle',
+      'A',
     ]);
   });
 
   it('escapes the heading text for the attribute', () => {
     expect(regions([heading(text('A & "B" <c>')), table])).toEqual([
-      'Tabelle: A &amp; &quot;B&quot; &lt;c&gt;',
+      'A &amp; &quot;B&quot; &lt;c&gt;',
     ]);
   });
 
   it('keeps no state between documents', () => {
-    expect(regions([heading(text('A')), table])).toEqual(['Tabelle: A']);
-    expect(regions([table])).toEqual(['Tabelle: Tabelle']);
+    expect(regions([heading(text('A')), table])).toEqual(['A']);
+    expect(regions([table])).toEqual(['Tabelle']);
   });
 });

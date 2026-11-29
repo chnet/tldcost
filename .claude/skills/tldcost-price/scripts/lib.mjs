@@ -55,16 +55,18 @@ export const csvOnlyRule = (id) => loadClasses().csv_only?.[id];
  * promo.conditions), by Unicode property, not by a list: control (Cc) and format characters (Cf:
  * bidi, zero-width, tag characters), line and paragraph separators (Zl, Zp) and every default
  * ignorable code point (invisible fillers, variation selectors). They break a line or a table row,
- * reorder the text or cannot be seen. The soft hyphen U+00AD (Cf) stays allowed: German price pages
- * use it. NBSP and U+202F are spaces (Zs) and stay allowed.
+ * reorder the text or cannot be seen. A lone surrogate (Cs, half of a UTF-16 pair; JSON can carry
+ * one as "\ud800") is not a character at all and is refused too. The soft hyphen U+00AD (Cf) stays
+ * allowed: German price pages use it. NBSP and U+202F are spaces (Zs) and stay allowed.
  */
-const UNSAFE_CHAR = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
+const UNSAFE_CHAR = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
 const ALLOWED_CHARS = new Set([0xad]);
 /** Name of the class in the error text, first match wins; the rest is "invisible character". */
 const UNSAFE_KINDS = [
   ['control character', /\p{Cc}/u],
   ['line or paragraph separator', /[\p{Zl}\p{Zp}]/u],
   ['format character', /\p{Cf}/u],
+  ['lone surrogate', /\p{Cs}/u],
 ];
 
 /**

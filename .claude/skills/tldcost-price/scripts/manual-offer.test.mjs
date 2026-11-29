@@ -900,6 +900,15 @@ describe('public text fields: no control, format or invisible characters (by Uni
         ['\u{e0100}', '4.0'],
       ],
     ],
+    [
+      'lone surrogate', // Cs: half of a UTF-16 pair without its other half (JSON "\ud800")
+      [
+        ['\ud800', '2.0'], // first high surrogate
+        ['\udbff', '2.0'], // last high surrogate
+        ['\udc00', '2.0'], // first low surrogate
+        ['\udfff', '2.0'], // last low surrogate
+      ],
+    ],
   ];
   // allowed: soft hyphen (the exception), spaces, neighbours of refused characters, page text, an
   // emoji without a variation selector
@@ -966,5 +975,18 @@ describe('public text fields: no control, format or invisible characters (by Uni
     const mail = await run([base(promo('Mail a@b.example\u3164')), {}]);
     assert.ok(mail.errors.includes('promo.conditions looks like it contains personal data'));
     assert.ok(mail.errors.includes(message('promo.conditions', '\u3164', 'invisible character')));
+  });
+
+  it('refuses a lone surrogate at the end and a pair in the wrong order, takes a real pair', async () => {
+    for (const [field, make] of FIELDS) {
+      // from a JSON reading: "\ud83d" alone at the end, and low before high
+      const end = await run(make(JSON.parse('"ok \\ud83d"')));
+      assert.ok(end.errors.includes(message(field, '\ud83d', 'lone surrogate')), field);
+      const swapped = await run(make('a\ude00\ud83db'));
+      assert.ok(swapped.errors.includes(message(field, '\ude00', 'lone surrogate')), field);
+      // the same two halves in the right order are one character (U+1F600), which is allowed
+      const pair = await run(make('a\ud83d\ude00b'));
+      assert.equal(pair.ok, true, `${field}: ${JSON.stringify(pair.errors)}`);
+    }
   });
 });

@@ -73,6 +73,35 @@ async function adapterKeepUnknownFindings(keepUnknown, adapterIds, load) {
   return out;
 }
 
+/**
+ * The lists beside the class table in providers.md: every `keep_unknown` TLD and every `sources`
+ * host of a provider outside `manual` and `csv_only`. Each is checked inside its own bullet
+ * ("- `keep_unknown`: …", "- `sources`: …"), so more ids, TLDs or hosts in one sentence still pass;
+ * an id or TLD counts only as a whole word, not inside a host such as `porkbun.com`.
+ */
+function classListFindings(section, cls) {
+  const bullet = (name) => section.split('\n').find((l) => l.startsWith(`- \`${name}\`:`)) ?? '';
+  const word = (line, w) =>
+    new RegExp(`(^|[^\\w.-])${w.replace(/\./g, '\\.')}(?![\\w-]|\\.\\w)`).test(line);
+  const findings = [];
+  const keepLine = bullet('keep_unknown');
+  for (const [id, tlds] of Object.entries(cls.keep_unknown ?? {})) {
+    for (const t of tlds) {
+      if (!(word(keepLine, id) && word(keepLine, `.${t}`)))
+        findings.push(`${id} .${t}: keep_unknown not noted`);
+    }
+  }
+  const srcLine = bullet('sources');
+  for (const [id, rule] of Object.entries(cls.sources)) {
+    if (cls.manual.includes(id) || id in cls.csv_only) continue;
+    for (const h of rule.hosts) {
+      if (!(srcLine.includes(`\`${h}\``) && word(srcLine, id)))
+        findings.push(`${id}: hand-entry source ${h} not noted`);
+    }
+  }
+  return findings;
+}
+
 describe('build check', () => {
   it('stops with a clear message when the build is missing', () => {
     assert.throws(() => assertBuilt(join(REPO_ROOT, 'no-such-dir')), /run "npm run validate"/);
@@ -102,6 +131,70 @@ describe('classes.json', () => {
     assert.deepEqual(classes.operator_adapter, ['aws-route53', 'cloudflare', 'ionos']);
     for (const id of operator)
       assert.ok(classes.manual.includes(id), `${id}: operator adapter outside manual`);
+  });
+
+  it('matches the class table in docs/research/providers.md', () => {
+    // "## Price skill classes": one row per class, the providers comma-separated; a note in
+    // parentheses after an id (e.g. "inwx (`csv_only`: …)") is not part of the list
+    const md = readFileSync(join(REPO_ROOT, 'docs', 'research', 'providers.md'), 'utf8');
+    const section = md.split('\n## Price skill classes\n')[1]?.split('\n## ')[0];
+    assert.ok(section, 'providers.md has no section "## Price skill classes"');
+    const rows = new Map(
+      [...section.matchAll(/^\| `([a-z_]+)`[^|]*\| ([^|]+) \|$/gm)].map(([, cls, ids]) => [
+        cls,
+        ids
+          .replace(/\([^)]*\)/g, '')
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean),
+      ]),
+    );
+    for (const cls of ['automatic', 'automatic_maintainer_only', 'manual', 'operator_adapter'])
+      assert.deepEqual(rows.get(cls), classes[cls], `providers.md row ${cls}`);
+    for (const id of Object.keys(classes.csv_only))
+      assert.match(section, new RegExp(`\\b${id} \\(\`csv_only\``), `${id}: csv_only not noted`);
+    assert.deepEqual(classListFindings(section, classes), []);
+  });
+
+  it('checks the lists beside the class table per bullet (fixture with two hosts and two TLDs)', () => {
+    const cls = {
+      manual: ['dynadot'],
+      csv_only: {},
+      keep_unknown: { 'aws-route53': ['ai', 'xyz'] },
+      sources: {
+        dynadot: { hosts: ['www.dynadot.com'] },
+        porkbun: { hosts: ['porkbun.com', 'www.porkbun.com'] },
+      },
+    };
+    const text = (keep, src) => `| x | y |\n\n- \`keep_unknown\`: ${keep}\n- \`sources\`: ${src}\n`;
+    const ok = text(
+      'today aws-route53 .ai and .xyz.',
+      'so `sources` lists `porkbun.com` and `www.porkbun.com` for porkbun.',
+    );
+    assert.deepEqual(classListFindings(ok, cls), []);
+    // a missing TLD, a missing host, an id only as part of another word: each is a finding
+    assert.deepEqual(
+      classListFindings(
+        text('today aws-route53 .ai.', 'so `sources` lists `porkbun.com` for porkbunx.'),
+        cls,
+      ),
+      [
+        'aws-route53 .xyz: keep_unknown not noted',
+        'porkbun: hand-entry source porkbun.com not noted',
+        'porkbun: hand-entry source www.porkbun.com not noted',
+      ],
+    );
+    // a host named only in the other bullet does not count
+    assert.deepEqual(
+      classListFindings(
+        text('aws-route53 .ai .xyz, `porkbun.com` `www.porkbun.com`', 'porkbun has hand entries.'),
+        cls,
+      ),
+      [
+        'porkbun: hand-entry source porkbun.com not noted',
+        'porkbun: hand-entry source www.porkbun.com not noted',
+      ],
+    );
   });
 
   it('lists every provider with offers exactly once and no excluded provider', () => {

@@ -33,11 +33,27 @@ Short summary of the contract values. Details, quotes and sources are in each pr
 | [one.com](#onecom-one-com) | gross | 12 mo. | 30 days | yearly | yes | yes, 45 days | ? |
 | [Strato](#strato-strato) | gross, monthly price | 1 or 12 mo. | 1 month | monthly/yearly | yes ⚠ | yes, 4 weeks + special termination right | AuthInfo only after termination |
 | [united-domains](#united-domains-united-domains) | gross | 12 mo. | 1 month ⚠ (FAQ: 14 days / 2 months) | yearly | yes | yes, 4 weeks + special termination right | 0 € |
-| [Cloudflare Registrar](#cloudflare-registrar-cloudflare) | net, USD | 12 mo. | – (turn off auto-renew ≥ 30 days before) | yearly | yes | no | fee not stated, 60-day lock |
+| [Cloudflare Registrar](#cloudflare-registrar-cloudflare) | USD, VAT ? | 12 mo. | – (turn off auto-renew ≥ 30 days before) | yearly | yes | no | fee not stated, 60-day lock |
 | [Dynadot](#dynadot-dynadot) | USD, VAT ? | 12 mo. | – (not specified) | yearly | no (opt-in) | no | fee not stated |
 | [Porkbun](#porkbun-porkbun) | USD, VAT ? | 12 mo. | 30 days ⚠ (auto-renew can be turned off in the account) | yearly | yes | no | fee not stated, 60-day lock |
 | [Amazon Route 53](#amazon-route-53-aws-route53) | net, USD | 12 mo. | – (turn off auto-renew; renewal ~35 days before expiry) | yearly | yes | no | fee not stated |
 | [chnet.domains](#chnetdomains-chnet-domains) (operator) | gross | 12 mo. (.gr/.nu/.tk 24) | 7 days (.de/.com) | yearly per domain | yes | yes, 42 days + special termination right | 0 € |
+
+## Price skill classes
+
+The price skill (`.claude/skills/tldcost-price/classes.json`) puts every provider with offers into one class. That file is authoritative; it changes only through a reviewed pull request, together with this document.
+
+| Class | Providers |
+|---|---|
+| `automatic` | all-inkl, checkdomain, chnet-domains, domainfactory, hetzner, one-com, strato, united-domains |
+| `automatic_maintainer_only` | inwx (`csv_only`: the skill compares only the official CSV), netcup, porkbun |
+| `manual` | aws-route53, cloudflare, dynadot, host-europe, ionos |
+| `operator_adapter` (subset of `manual`) | aws-route53, cloudflare, ionos |
+
+Two more lists in the same file:
+
+- `keep_unknown`: offers that stay unknown by an owner decision, today aws-route53 .ai (see [Amazon Route 53](#amazon-route-53-aws-route53)). All price fields are `null`; the skill refuses every reading for such an offer (`manual-offer.mjs`, exit 2).
+- `sources`: every hand entry (`evidence.method` `manual`) needs an allowed source for its provider: the exact hosts of `source_url` and the allowed query keys. This also holds outside the `manual` class: porkbun is `automatic_maintainer_only`, but its .ai offer is entered by hand, so `sources` lists `porkbun.com` for porkbun. Such an entry does not open the manual route for the provider.
 
 ## Cross-cutting findings
 
@@ -234,7 +250,7 @@ Price data (Archiv-Issue 75, 2026-11-15):
 - **Owner rule „orderable without another contract“:** met. Each domain is its own contract with its own minimum term and notice period (price list per TLD). Hosting is optional: „Wenn du eine passende Domain gefunden hast, kannst du diese Domain kaufen und wir werden dann die Domain registrieren … Und natürlich kannst du bei uns auch das Domainhosting buchen!“ ([.de domain](https://www.checkdomain.de/de-domain/), retrieved 2026-11-15). The price list shows no base or account fee, only optional extras (postal invoice 1,00 €, dunning and chargeback fees, admin work 39,00 € per 15 min.).
 - **Mapping:** gross, `unit: month` as displayed („Preis / Monat“, billed „12 Monate, welche im Voraus für diesen Zeitraum berechnet werden“). setup from the data (0 for all MVP TLDs). `transfer_in` not collected („Gebühr bei Transfer“ is not explained, see above).
 - **Promos:** most MVP TLDs have a first-year promo, e.g. „Die .de-Domain kostet im ersten Jahr nur 0,07EUR/Monat, danach 1,49EUR/Monat. Das Angebot ist limitiert auf 1 Domain pro Kunde.“ The hint becomes `promo.conditions` (no end date, `valid_until: null`), the promo price `year1`, the regular price `year1_regular` and `renewal`. Regulärer Preis = AGB-Preisliste: the price list („Preise und Kündigungsfristen“) is the regular price list per TLD and month, and the promo is a discount on it, so `year1_regular` is stated, not derived. A promo is used only when the hint names the TLD and both of its amounts match the data. With a hint, the price after year 1 is stated, so `confidence: high`; without one, renewal = the list price is inferred (`medium`).
-- **Not written (fail closed):** .com: the hint says „danach 2,19EUR/Monat“, but the data, the price list and the .com page say 2,39 €/month. .at: the hint names „.de-Domain“. .ai: minimum term 24 months with a first-year promo inside it; the payment per term is not stated (AGB A 10.2 also renews terms over one year „jeweils nur um ein Jahr“), so skipped.
+- **Hint does not match (.com, .at):** .com: the hint in the domain data says „danach 2,19EUR/Monat“, but the data, the price list and the .com page say 2,39 €/month. .at: the hint names „.de-Domain“. For both, the adapter now reads the footnote of the TLD's own page instead and names it in the run warnings (`scraper/src/adapters/checkdomain.ts`); both offers are written. **Not written (fail closed):** .ai: minimum term 24 months with a first-year promo inside it; the payment per term is not stated (AGB A 10.2 also renews terms over one year „jeweils nur um ein Jahr“), so skipped.
 - **Plausibility:** checkdomain/de renewal 17,88 €/year (1,49 €/month × 12) is 3.39x the median of the other providers. This is the regular price in the price list and on the .de page, so it is correct.
 - **Not modelled:** the trustee fees in the data for .eu (4,92) and .berlin (1,43); they are only needed without a local presence. The notice period conflict (14 days vs. four weeks, see above) concerns the provider file, not the offers.
 
@@ -524,7 +540,7 @@ Whois privacy price (Archiv-Issue 124, `feature_costs.whois_privacy`):
 
 .ai (chnet/tldcost#28): the adapter skips .ai because the API gives a period of 2 years. The offer is entered by hand (`method: manual`, `confidence: medium`, no `evidence_hash`).
 - Price, read by hand on 2026-11-24 at 07:37–07:38 UTC: the owner searched an invented .ai name in the [domain check](https://www.inwx.de/de/domain/check) in a normal browser, not logged in, and opened the cart without a checkout. Cart: „Laufzeit: 24 Monate 238,00 € / 2 Jahre“, „19% MwSt.: 38,00 €“. Result row: „119,00 € / 1 Jahr“ as the price and again as the renewal („Verlängerung“). So the 2-year registration costs 238,00 € gross = 200,00 € net, and „119,00 € / 1 Jahr“ is the per-year display. It does not state the renewal term.
-- Term, from the API: one static request to https://www.inwx.de/api/v1/domain/all-prices on 2026-11-24T07:44:38Z as `tldcost-bot`, response 200 `application/json`, sha256 `785a651a79830a9a0998dcdf84142c3dfad805d0d57c2b60b890f12206b93d9b`. The .ai row: `"createPrice": 100, "transferPrice": 100, "renewalPrice": 100, … "createPeriod": 2, "transferPeriod": 2, "renewalPeriod": 2, "restorePeriod": 2, "vat": 0`. The price is net per year; registration and renewal are each for 2 years.
+- Term, from the API: one static request to https://www.inwx.de/api/v1/domain/all-prices on 2026-11-24T07:44:38Z as `tldcost-bot`, response 200 `application/json`, sha256 `785a651a79830a9a0998dcdf84142c3dfad805d0d57c2b60b890f12206b93d9b`. The .ai row: `"createPrice": 100, "transferPrice": 100, "renewalPrice": 100, … "createPeriod": 2, "transferPeriod": 2, "renewalPeriod": 2, "restorePeriod": 2, "vat": 0`. The price is net per year; registration and renewal are each for 2 years. The .ai row of the test fixture `scraper/test/fixtures/inwx/all-prices.json` (captured 2026-11-16) has the same values (`createPrice` 100, `renewalPrice` 100, `createPeriod` 2, `renewalPeriod` 2, `vat` 0), so the term is backed by two captures eight days apart; the fixture is the copy a reviewer can re-read.
 - Data (net, `vat_included: false` like all INWX offers): `year1` 200,00 € with `term_years: 2`, `renewal` 200,00 € with `renewal_term_years: 2` (the term from `renewalPeriod`). Transfer was not checked: `transfer_in: null`. `transfer_out: 0` as for all INWX offers (domain contract Nr. 3).
 - No `features`: the whois privacy quote above covers 16 other TLDs, not .ai.
 
@@ -600,7 +616,7 @@ Price data (Archiv-Issue 75: mapping and first retrieval on 2026-11-15, one requ
 - **icann_fee_included:** `true` for gTLDs („ICANN-Gebühr: enthalten“), `null` for ccTLDs. Reason: an ICANN fee exists only for gTLDs; ccTLD registries (e.g. DENIC, SWITCH, nic.at, EURid) charge none. The table also shows „enthalten“ on ccTLD rows, but there it states nothing. The schema field is gTLD-only („null = unknown or not applicable“), and the other providers also use `null` for ccTLDs. Tooltip of the column (2026-11-27): „Die ICANN-Gebühr ist bei IONOS immer im Preis zum Erwerb der Domain enthalten.“
 - **.info:** on 2026-11-15 the .de page listed .info at „4 € /Monat für 12 Monate“, the price table at 3,50 € regular with a limited offer of 0,17 €. Since 2026-11-27 the price table shows 4 € regular and no offer.
 - **Plausibility (Archiv-Issue 64):** `ionos/de` renewal 15,60 €/year is 3.22x the TLD median (4,85 €). Correct as stated: the .de page shows 1,30 €/month as the regular price.
-- TLDs: the 20 TLDs of `data/offers/netcup/`, all sold by IONOS (the table lists 440 TLDs).
+- TLDs: the 20 MVP TLDs (`data/offers/ionos/`), all sold by IONOS (the table lists 440 TLDs).
 
 ## netcup (`netcup`)
 
@@ -850,10 +866,10 @@ Open items:
   - For some TLDs, Cloudflare acts as a reseller of other registrars (DRA preamble: „as a reseller for services offered by other registrars“).
   - All payments are non-refundable (DRA § 3.1).
   - Automatic renewal is charged about 30 days before expiry.
-- **Price source (Archiv-Issue 75, checked 2026-11-15): no offer for now.**
+- **Price source (Archiv-Issue 75, checked 2026-11-15): no offer at that time.** Superseded: prices entered by hand from 2026-11-15 (price data below), the Registrar API adapter (owner decision 2026-11-28; active only with `CLOUDFLARE_PRICES`), next point.
   - [robots.txt](https://www.cloudflare.com/robots.txt) (retrieved 2026-11-15): `Allow: /` for all user agents.
   - There is no public price list. Prices appear only in the interactive, client-side search on [cloudflare.com/domains](https://www.cloudflare.com/domains/) („Enter a name, domain, or website URL. Results update as you type.“, retrieved 2026-11-15). The TLD list [domains.cloudflare.com/api/tlds](https://domains.cloudflare.com/api/tlds) has no prices. DRA § 3.1: „You can review Registrar Fees due for each domain prior to registration via the search function“ ([DRA](https://www.cloudflare.com/domain-registration-agreement/), retrieved 2026-11-12).
-  - Calling the search's backend would be automated access to a non-public interface, which the Methodik rule for client-side pages excludes. So: no adapter and no automated read-out.
+  - Calling the search's backend would be automated access to a non-public interface, which the Methodik rule for client-side pages excludes. So, as of 2026-11-15: no adapter and no automated read-out of the website.
   - Follow-up: Archiv-Issue 77 (prices entered manually in the browser by a person, then `method: "manual"`, `confidence: "medium"`).
 - **Price source since 2026-11-28 (owner decision): Registrar API, adapter `cloudflare`.**
   - The Registrar API has no TLD price list; it prices single domain names: `POST /accounts/{account_id}/registrar/domain-check`, „It is a read-only operation — it does not create, modify, or reserve any domains.“ ([API reference](https://developers.cloudflare.com/api/resources/registrar/methods/check/), retrieved 2026-11-27). This is a documented API with a token, not the search backend above, which stays excluded.
@@ -923,7 +939,7 @@ Open items:
   - Renewals are non-refundable (ToU § 6.4).
   - .de: WHOIS privacy is not allowed („Privacy allowed: No“).
   - There is a separate reseller price level (`?price_level=reseller`).
-- **Price source (Archiv-Issue 75, checked 2026-11-15): no adapter; manual entry follows.**
+- **Price source (Archiv-Issue 75, checked 2026-11-15): no adapter; manual entry** (done on 2026-11-15, Archiv-Issue 77, see the price data below).
   - [robots.txt](https://www.dynadot.com/robots.txt) (retrieved 2026-11-15) allows `/domain/prices` and the TLD pages `/domain/<tld>`; it disallows `/domain/search?*` and `/change_currency.html`. The [Terms of Use](https://www.dynadot.com/terms-of-use) (retrieved 2026-11-15) contain no clause on automated access to the website.
   - The served currency is **not stable**: identical requests from the same client returned EUR, USD or CAD („C$“) prices, independent of the page (presumably cached per visitor currency). The currency can only be chosen through `/change_currency.html`, which robots.txt disallows.
   - The price list renders only its first 10 rows on the server; the pagination (`?page=N`) is client-side, so most target TLDs (e.g. .de, .info, .biz, .cloud) are not in the HTML.

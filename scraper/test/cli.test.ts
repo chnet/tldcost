@@ -19,15 +19,19 @@ beforeAll(() => {
   }
 });
 
-function cli(...args: string[]): { code: number | null; stderr: string; stdout: string } {
+function cliWith(
+  env: Record<string, string>,
+  ...args: string[]
+): { code: number | null; stderr: string; stdout: string } {
   const r = spawnSync(process.execPath, ['--import', 'tsx', join(root, 'src', 'cli.ts'), ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH ?? '' },
+    env: { PATH: process.env.PATH ?? '', ...env },
     timeout: 30_000,
   });
   return { code: r.status, stderr: r.stderr, stdout: r.stdout };
 }
+const cli = (...args: string[]) => cliWith({}, ...args);
 
 describe('scrape CLI usage gate', () => {
   it.each([
@@ -53,5 +57,45 @@ describe('scrape CLI usage gate', () => {
     const r = cli('--only', 'nope', '--max-change', '0', '--plausibility-high', '1');
     expect(r.code).toBe(2);
     expect(r.stderr.trim()).toBe('unknown adapter(s): nope');
+  });
+});
+
+// The User-Agent rule is HttpClient's (assertUserAgent, http.test.ts). Here only its error path:
+// a refused User-Agent is bad usage (exit 2, one line, no stack trace), checked before the other
+// options. Every case also passes --max-change 0, so even a broken check ends with exit 2 and never
+// reaches run() (no live calls).
+describe('scrape CLI User-Agent', () => {
+  const fuse = ['--max-change', '0'];
+  it.each([
+    [
+      'an e-mail address (--user-agent)',
+      {},
+      // right form, so the e-mail rule itself is reached
+      ['--user-agent', 'tldcost-test/1.0 (+https://me@example.org/)'],
+      'bad User-Agent (--user-agent or TLDCOST_USER_AGENT): User-Agent must not contain an e-mail address',
+    ],
+    [
+      'a free-form string (TLDCOST_USER_AGENT)',
+      { TLDCOST_USER_AGENT: 'just a browser' },
+      [],
+      'bad User-Agent (--user-agent or TLDCOST_USER_AGENT): User-Agent must look like "name/version (+https://project-url)"',
+    ],
+  ])('refuses %s with exit 2 and no stack trace', (_name, env, args, message) => {
+    const r = cliWith(env, ...args, ...fuse);
+    expect(r.code).toBe(2);
+    expect(r.stderr.trim()).toBe(message);
+    expect(r.stdout).toBe('');
+  });
+
+  it('accepts a valid User-Agent and goes on to the next check', () => {
+    const r = cliWith(
+      { TLDCOST_USER_AGENT: 'just a browser' },
+      '--user-agent',
+      'tldcost-test/1.0 (+https://example.org/)',
+      ...fuse,
+    );
+    // --user-agent wins over TLDCOST_USER_AGENT; the run stops at the next usage error
+    expect(r.code).toBe(2);
+    expect(r.stderr.trim()).toBe('bad --max-change');
   });
 });

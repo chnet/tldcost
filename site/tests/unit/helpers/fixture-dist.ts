@@ -1,0 +1,91 @@
+// A small build output that passes tests/build-checks.mjs, without an Astro build: the API files
+// come from the same functions the endpoints use (src/lib/api.ts, src/lib/openapi.ts), the data from
+// tests/fixtures/data; the HTML pages carry only what the checks read (lang, canonical, hreflang,
+// the English header link, the 404 English part) and no inline code.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { loadData } from '@tldcost/core/load';
+import { sitemapUrls, sitemapXml } from '../../../integrations/sitemap.mjs';
+import {
+  apiTlds,
+  buildAll,
+  buildTld,
+  buildTlds,
+  SCHEMA_NAMES,
+  servedSchema,
+  SITE_ORIGIN,
+} from '../../../src/lib/api';
+import { buildOpenApi } from '../../../src/lib/openapi';
+import { recordSchema } from '../../../src/lib/site-data';
+
+export const FIXTURE_DATA = resolve(import.meta.dirname, '../../fixtures/data');
+
+/** One page as the Layout writes it, reduced to what checkI18n and cspFindings read. */
+export function page(path: string, opts: { noindex?: boolean; body?: string } = {}): string {
+  const en = path.startsWith('/en/');
+  const de = en ? path.slice(3) : path;
+  const enPath = en ? path : `/en${path}`;
+  const head = opts.noindex
+    ? '<meta name="robots" content="noindex">'
+    : `<link rel="canonical" href="${SITE_ORIGIN}${path}">` +
+      `<link rel="alternate" hreflang="de" href="${SITE_ORIGIN}${de}">` +
+      `<link rel="alternate" hreflang="en" href="${SITE_ORIGIN}${enPath}">` +
+      `<link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${de}">`;
+  const nav = `<nav class="tc-nav"><a href="${en ? '/en/api/' : '/api/'}">API</a></nav>`;
+  return `<!doctype html><html lang="${en ? 'en' : 'de'}"><head>${head}</head><body>${nav}${opts.body ?? '<p>tldcost</p>'}</body></html>`;
+}
+
+export interface FixtureDist {
+  dir: string;
+  write: (rel: string, content: string | object) => void;
+  remove: (rel: string) => void;
+  tlds: string[];
+}
+
+const created: string[] = [];
+
+/** Removes every dist made by fixtureDist (call it from afterAll). */
+export function removeFixtureDists(): void {
+  for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true });
+}
+
+/** A fresh passing dist for tests/fixtures/data in the tmpdir. */
+export function fixtureDist(): FixtureDist {
+  const dir = mkdtempSync(join(tmpdir(), 'tldcost-checkbuild-'));
+  created.push(dir);
+  const write = (rel: string, content: string | object) => {
+    const file = join(dir, rel);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(
+      file,
+      typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`,
+    );
+  };
+  const remove = (rel: string) => rmSync(join(dir, rel), { recursive: true, force: true });
+
+  const data = loadData(FIXTURE_DATA);
+  const tlds = apiTlds(data);
+  write('api/v1/openapi.json', buildOpenApi(tlds));
+  for (const name of SCHEMA_NAMES) {
+    write(`api/v1/schema/${name}.schema.json`, servedSchema(recordSchema(name), name));
+  }
+  write('api/v1/all.json', buildAll(data));
+  write('api/v1/tlds.json', buildTlds(data));
+  for (const tld of tlds) write(`api/v1/offers/${tld}.json`, buildTld(data, tld));
+
+  const paths = ['/', '/portfolio/', '/api/', ...tlds.map((t) => `/tld/${t}/`)].flatMap((p) => [
+    p,
+    `/en${p}`,
+  ]);
+  for (const p of paths) write(`${p.slice(1)}index.html`, page(p));
+  write('api/v1/index.html', page('/api/v1/', { noindex: true }));
+  write('404.html', page('/404.html', { noindex: true, body: '<div lang="en">Not found</div>' }));
+  write('sitemap.xml', sitemapXml(sitemapUrls(paths, SITE_ORIGIN)));
+  write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`);
+  for (const cc of new Set(data.providers.map((p) => p.country.toLowerCase()))) {
+    write(`flags/${cc}.svg`, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  }
+  write('flags/LICENSE.txt', 'MIT\n');
+  return { dir, write, remove, tlds };
+}

@@ -25,7 +25,7 @@ const TOKEN = 'TESTTOKEN_abcdefghijklmnopqrstuvwxyz0123';
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
 
 // Stand-in curl: STUB_MODE ok | owner | extra | types | html | leak | leak-dropped | 403 | fail |
-// custom (STUB_BODY, with @NAME@ for the checked name).
+// custom (STUB_BODY or STUB_BODY_<tld>, with @NAME@ for the checked name).
 // Writes the response to --output, prints the status (--write-out), and appends its argv and stdin
 // config to files in STUB_LOG.
 const STUB = `#!/usr/bin/env bash
@@ -47,7 +47,7 @@ case "$STUB_MODE" in
   extra) printf '{"result":{"domains":[{"name":"other.com","registrable":true},{"name":"%s","registrable":true,"tier":"standard","premium_note":"x","pricing":{"currency":"USD","registration_cost":"11.17","renewal_cost":"11.17","transfer_cost":"9.00"}}],"page":1},"success":true,"errors":[{"code":1,"message":"a","extra":"b"},{"code":2},{"code":3},{"code":4}],"messages":["hello"],"x":1}' "$name" > "$out"; printf 200 ;;
   types) printf '{"result":{"domains":[{"name":"%s","registrable":"true","tier":"standard","pricing":"11.17"}]},"success":"true","errors":"none"}' "$name" > "$out"; printf 200 ;;
   html) printf '<html>challenge</html>' > "$out"; printf 200 ;;
-  custom) printf '%s' "$STUB_BODY" | sed "s/@NAME@/$name/g" > "$out"; printf 200 ;;
+  custom) v="STUB_BODY_\${name##*.}"; printf '%s' "\${!v:-$STUB_BODY}" | sed "s/@NAME@/$name/g" > "$out"; printf 200 ;;
   leak-dropped) printf '{"result":{"domains":[]},"success":true,"errors":[],"messages":["account %s"]}' "${ACCOUNT}" > "$out"; printf 200 ;;
   403) printf '{"success":false,"errors":[{"code":9109,"message":"Unauthorized"}]}' > "$out"; printf 403 ;;
   leak) printf '{"success":false,"errors":[{"code":1,"message":"account %s"}]}' "${ACCOUNT}" > "$out"; printf 403 ;;
@@ -392,6 +392,91 @@ describe('a value of an unexpected type becomes its type name, never its content
       assert.doesNotMatch(read(join(s.log, 'argv')), /SENTINEL/);
     });
   }
+});
+
+test('cuts the free texts (errors[].message, reason) to 200 characters', () => {
+  const s = setup(['com']);
+  const long = 'x'.repeat(300);
+  const body = {
+    success: true,
+    errors: [{ code: 1, message: long }],
+    result: { domains: [{ name: '@NAME@', registrable: false, reason: `r${long}` }] },
+  };
+  assert.equal(
+    runScript(s, { mode: 'custom', env: { STUB_BODY: JSON.stringify(body) } }).status,
+    0,
+  );
+  const [check] = checksOf(s);
+  assert.equal(check.response.errors[0].message, 'x'.repeat(200));
+  assert.equal(check.response.result.domains[0].reason, `r${'x'.repeat(199)}`);
+});
+
+test('a free text with an "@" becomes a marker; only that entry, the other TLDs run on', () => {
+  const s = setup(['com', 'net', 'org']);
+  const env = {
+    STUB_BODY_com: JSON.stringify({
+      success: false,
+      errors: [{ code: 1, message: 'contact jane.doe@example.com' }],
+    }),
+    STUB_BODY_net: JSON.stringify({
+      success: true,
+      result: { domains: [{ name: '@NAME@', registrable: false, reason: 'ask a@b.example' }] },
+    }),
+    STUB_BODY: JSON.stringify({
+      success: true,
+      errors: [],
+      result: {
+        domains: [
+          {
+            name: '@NAME@',
+            registrable: true,
+            tier: 'standard',
+            pricing: { currency: 'USD', registration_cost: '11.17', renewal_cost: '11.17' },
+          },
+        ],
+      },
+    }),
+  };
+  const r = runScript(s, { mode: 'custom', env });
+  assert.equal(r.status, 0, r.stderr);
+  const [com, net, org] = checksOf(s);
+  const redacted = { redacted: 'contains an at sign' };
+  assert.deepEqual(com.response.errors, [{ code: 1, message: redacted }]);
+  assert.deepEqual(net.response.result.domains[0].reason, redacted);
+  assert.equal(org.response.result.domains[0].pricing.registration_cost, '11.17');
+  // no address in the file or the output
+  assert.doesNotMatch(read(s.out), /@/);
+  assert.doesNotMatch(r.output, /jane\.doe|a@b/);
+});
+
+test('backstop: an "@" in an unexpected place stops the run: nothing written, nothing printed', () => {
+  for (const body of [
+    { success: false, errors: [{ code: 'x@y', message: 'm' }] },
+    { success: true, result: { domains: [{ name: '@NAME@', registrable: true, tier: 'a@b' }] } },
+  ]) {
+    const s = setup(['com']);
+    const r = runScript(s, { mode: 'custom', env: { STUB_BODY: JSON.stringify(body) } });
+    assert.equal(r.status, 1);
+    assert.match(
+      r.stderr,
+      /leak check: a reduced response contains "@" .*\(rc 0\): nothing written/,
+    );
+    assert.equal(existsSync(s.out), false);
+    assert.doesNotMatch(r.output, /x@y|a@b/);
+  }
+});
+
+test('an "@" only in a field the reduction drops is not a leak (it never leaves the job)', () => {
+  const s = setup(['com']);
+  const body = {
+    success: true,
+    errors: [],
+    messages: ['contact jane.doe@example.com'],
+    result: { domains: [] },
+  };
+  const r = runScript(s, { mode: 'custom', env: { STUB_BODY: JSON.stringify(body) } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(read(s.out), /@/);
 });
 
 test('the reduced response reaches jq through a file, not as an argument', () => {

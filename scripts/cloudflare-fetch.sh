@@ -45,16 +45,22 @@ user_agent='tldcost-bot (+https://tldcost.io/methodik/)'
 # The fields the scraper reads, nothing else. A leaf value (string, number, boolean, null) is kept
 # as it came; a value of an unexpected type (an object or a list where a leaf belongs, anything but
 # the expected object or list for errors, result, domains and pricing) becomes
-# {"unexpected_type": "<type>"}, so no other response content reaches the file. The
-# scraper fails closed on every such marker. A response that is not one JSON object gives null.
+# {"unexpected_type": "<type>"}, so no other response content reaches the file. The free texts
+# (errors[].message and reason) are cut to 200 characters; a free text with an "@" (an e-mail
+# address, for example) becomes {"redacted": "contains an at sign"} instead, so only that entry is
+# affected. The scraper fails closed on every such marker. A response that is not one JSON object
+# gives null.
 # shellcheck disable=SC2016 # $name is a jq variable
 reduce='def leaf: if type == "object" or type == "array" then {unexpected_type: type} else . end;
+  def text: if type == "string"
+    then (if test("@") then {redacted: "contains an at sign"} else .[:200] end)
+    else leaf end;
   def marker: {unexpected_type: type};
   if length == 1 and (.[0] | type) == "object" then .[0] | {
     success: (.success | leaf),
     errors: (if (.errors | type) == "array"
       then [.errors[:3][] | if type == "object"
-        then {code: (.code | leaf), message: (.message | leaf)}
+        then {code: (.code | leaf), message: (.message | text)}
         elif . == null then null
         else marker end]
       elif .errors == null then null
@@ -63,7 +69,7 @@ reduce='def leaf: if type == "object" or type == "array" then {unexpected_type: 
       then {domains: (if (.result.domains | type) == "array"
         then [.result.domains[] | select(type == "object" and .name == $name)
           | {name: (.name | leaf), registrable: (.registrable | leaf), tier: (.tier | leaf),
-             reason: (.reason | leaf),
+             reason: (.reason | text),
              pricing: (if (.pricing | type) == "object"
                then .pricing | {currency: (.currency | leaf),
                  registration_cost: (.registration_cost | leaf),
@@ -136,6 +142,14 @@ grep -rqF -f <(printf '%s\n' "$token" "$account") "$work"
 rc=$?
 set -e
 [ "$rc" -eq 1 ] || fail "leak check: a response contains a Cloudflare secret or grep failed (rc $rc): nothing written"
+# Backstop: the reduced entries are what leaves the job. The free texts are already redacted, so an
+# "@" left there sits in an unexpected place (for example a code or a tier) and counts as a leak:
+# nothing is written. Raw responses never leave the job and are not checked for it.
+set +e
+grep -qF '@' "$entries"
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "leak check: a reduced response contains \"@\" (possibly an e-mail address) or grep failed (rc $rc): nothing written"
 
 jq -s '{schema_version: 2, checks: .}' "$entries" > "$work/out.json"
 mv "$work/out.json" "$out"

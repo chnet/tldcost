@@ -14,8 +14,9 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SCRIPT = /<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi;
-const STYLE = /<style(\s[^>]*)?>([\s\S]*?)<\/style>/gi;
+// HTML parsers also end the element at `</script >` or `</script foo>` (whitespace, then junk)
+const SCRIPT = /<script(\s[^>]*)?>([\s\S]*?)<\/script(?:\s[^>]*)?>/gi;
+const STYLE = /<style(\s[^>]*)?>([\s\S]*?)<\/style(?:\s[^>]*)?>/gi;
 const SCRIPT_TYPES_RUN = new Set(['', 'text/javascript', 'application/javascript', 'module']);
 
 const scriptType = (attrs) =>

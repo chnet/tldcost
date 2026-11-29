@@ -28,6 +28,23 @@ describe('externalizeInline', () => {
     ]);
   });
 
+  it('also ends inline scripts and styles at end tags with whitespace or junk (code scanning js/bad-tag-filter)', () => {
+    const { files, emit } = emitter();
+    const html =
+      '<script>a()</script ><script>b()</SCRIPT>' +
+      '<script>c()</script\n foo><style>x{y:z}</style >';
+    expect(externalizeInline(html, emit)).toBe(
+      '<script src="/_astro/f1.js"></script><script src="/_astro/f2.js"></script>' +
+        '<script src="/_astro/f3.js"></script><link rel="stylesheet" href="/_astro/f4.css">',
+    );
+    expect(files).toEqual([
+      ['js', 'a()'],
+      ['js', 'b()'],
+      ['js', 'c()'],
+      ['css', 'x{y:z}'],
+    ]);
+  });
+
   it('leaves external scripts and data blocks alone', () => {
     const { files, emit } = emitter();
     const html =

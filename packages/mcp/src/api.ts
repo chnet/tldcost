@@ -86,6 +86,13 @@ export interface ApiClientOptions {
   now?: () => Date;
 }
 
+/** Removes trailing slashes without a regex (a regex on user input can backtrack). */
+export function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') end--;
+  return url.slice(0, end);
+}
+
 export class ApiClient {
   readonly baseUrl: string;
   private readonly fetchFn: typeof globalThis.fetch;
@@ -95,7 +102,7 @@ export class ApiClient {
   private version: string | undefined;
 
   constructor(options: ApiClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+    this.baseUrl = trimTrailingSlashes(options.baseUrl ?? DEFAULT_BASE_URL);
     this.fetchFn = options.fetch ?? globalThis.fetch;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.now = options.now ?? (() => new Date());

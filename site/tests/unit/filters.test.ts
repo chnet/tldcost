@@ -241,3 +241,21 @@ describe('tc-best per owner decision B', () => {
     expect(cells.has('charlie/de|year1')).toBe(true);
   });
 });
+
+describe('parseFilters with hostile ids (code scanning js/remote-property-injection)', () => {
+  it('ignores __proto__, constructor and prototype, and the result has no prototype', () => {
+    const f = parseFilters('__proto__:x;constructor:y;prototype:z;hasOwnProperty:w');
+    expect(Object.keys(f)).toEqual([]);
+    expect(Object.getPrototypeOf(f)).toBeNull();
+    expect(({} as Record<string, unknown>).x).toBeUndefined();
+  });
+
+  it('still reads known columns next to hostile ids, with no prototype behind them', () => {
+    const f = parseFilters('__proto__:x;country:DE;constructor:y');
+    expect(f).toEqual({ country: { kind: 'pick', values: ['DE'] } });
+    expect(Object.getPrototypeOf(f)).toBeNull();
+    expect('toString' in f).toBe(false);
+    expect(serializeFilters(f, COLUMN_IDS)).toBe('country:DE');
+    expect(Object.getPrototypeOf(parseFilters(null))).toBeNull();
+  });
+});

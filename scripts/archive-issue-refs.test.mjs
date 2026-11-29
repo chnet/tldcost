@@ -5,6 +5,7 @@ import {
   applyApproved,
   label,
   langOf,
+  mdCell,
   rewrite,
   sha256,
   syncSourceHash,
@@ -155,4 +156,12 @@ test('source_sha256 follows a changed German page only when it was in sync', () 
   assert.equal(syncSourceHash(en(sha256(oldDe)), oldDe, newDe), en(sha256(newDe)));
   assert.equal(syncSourceHash(en('0'.repeat(64)), oldDe, newDe), null);
   assert.equal(syncSourceHash('no front matter', oldDe, newDe), null);
+});
+
+test('mdCell: backslash first, then the pipe (code scanning js/incomplete-sanitization)', () => {
+  assert.equal(mdCell('a|b'), 'a\\|b');
+  assert.equal(mdCell('a\\b'), 'a\\\\b');
+  // a context ending in a backslash must not escape the cell pipe that follows it
+  assert.equal(mdCell('x\\|y'), 'x\\\\\\|y');
+  assert.equal(mdCell('plain'), 'plain');
 });

@@ -74,9 +74,11 @@ describe('parseAmount', () => {
     assert.throws(() => parseAmount(0.99), TypeError);
   });
   it('formats cents for display only', () => {
-    assert.equal(formatAmount(1162, 'USD'), '11.62 USD');
-    assert.equal(formatAmount(8, 'EUR'), '0.08 EUR');
+    assert.equal(formatAmount(1162, 'USD'), '11,62 USD');
+    assert.equal(formatAmount(8, 'EUR'), '0,08 EUR');
     assert.equal(formatAmount(null, 'EUR'), 'unknown');
+    // German decimal comma, no thousands separator (display only; readings keep the page's format)
+    assert.equal(formatAmount(123456, 'EUR'), '1234,56 EUR');
   });
 });
 
@@ -292,8 +294,8 @@ describe('buildManualOffer', () => {
       forms.map((f) => f.fields.feld),
       ['price.renewal', 'price.year1_regular'],
     );
-    assert.equal(forms[0].fields.wert_richtig, '1.49 EUR brutto pro Monat');
-    assert.equal(forms[0].fields.wert_tabelle, '0.99 EUR brutto pro Monat');
+    assert.equal(forms[0].fields.wert_richtig, '1,49 EUR brutto pro Monat');
+    assert.equal(forms[0].fields.wert_tabelle, '0,99 EUR brutto pro Monat');
     assert.equal(forms[0].fields.geprueft_am, '2026-11-28');
     assert.match(
       forms[0].url,
@@ -656,16 +658,16 @@ describe('values in the PR table and the issue form', () => {
   });
 
   it('prints amounts as money, recurring ones per month for a monthly price', () => {
-    assert.equal(show(offer(), 'price.year1', 99), '0.99 EUR brutto pro Monat');
-    assert.equal(show(offer(), 'price.renewal', 149), '1.49 EUR brutto pro Monat');
-    assert.equal(show(offer({ price: { unit: 'year' } }), 'price.year1', 1162), '11.62 EUR brutto');
+    assert.equal(show(offer(), 'price.year1', 99), '0,99 EUR brutto pro Monat');
+    assert.equal(show(offer(), 'price.renewal', 149), '1,49 EUR brutto pro Monat');
+    assert.equal(show(offer({ price: { unit: 'year' } }), 'price.year1', 1162), '11,62 EUR brutto');
   });
 
   it('prints one-off amounts and feature costs without "pro Monat"', () => {
-    assert.equal(show(offer(), 'price.setup', 0), '0.00 EUR brutto');
-    assert.equal(show(offer(), 'price.transfer_in', 500), '5.00 EUR brutto');
-    assert.equal(show(offer(), 'price.transfer_out', 500), '5.00 EUR brutto');
-    assert.equal(show(offer(), 'feature_costs.dnssec.price_cents', 100), '1.00 EUR brutto');
+    assert.equal(show(offer(), 'price.setup', 0), '0,00 EUR brutto');
+    assert.equal(show(offer(), 'price.transfer_in', 500), '5,00 EUR brutto');
+    assert.equal(show(offer(), 'price.transfer_out', 500), '5,00 EUR brutto');
+    assert.equal(show(offer(), 'feature_costs.dnssec.price_cents', 100), '1,00 EUR brutto');
   });
 
   it('prints the term and other numbers that are not money as they are stored', () => {
@@ -684,13 +686,13 @@ describe('values in the PR table and the issue form', () => {
       ssl_free: { unit: 'once' },
     };
     const o = offer({ feature_costs });
-    assert.equal(show(o, 'feature_costs.dnssec.price_cents', 100), '1.00 EUR brutto pro Monat');
+    assert.equal(show(o, 'feature_costs.dnssec.price_cents', 100), '1,00 EUR brutto pro Monat');
     assert.equal(
       show(o, 'feature_costs.whois_privacy.price_cents', 500),
-      '5.00 EUR brutto pro Jahr',
+      '5,00 EUR brutto pro Jahr',
     );
-    assert.equal(show(o, 'feature_costs.ssl_free.price_cents', 0), '0.00 EUR brutto einmalig');
-    assert.equal(show(o, 'feature_costs.api.price_cents', 100), '1.00 EUR brutto');
+    assert.equal(show(o, 'feature_costs.ssl_free.price_cents', 0), '0,00 EUR brutto einmalig');
+    assert.equal(show(o, 'feature_costs.api.price_cents', 100), '1,00 EUR brutto');
   });
 
   it('prints vat_rate as a percentage', () => {
@@ -701,12 +703,12 @@ describe('values in the PR table and the issue form', () => {
 
   it('adds "(n Jahre)" to a payment that covers more than one year', () => {
     const o = offer({ price: { unit: 'year', term_years: 2, renewal_term_years: 2 } });
-    assert.equal(show(o, 'price.year1', 16000), '160.00 EUR brutto (2 Jahre)');
-    assert.equal(show(o, 'price.year1_regular', 16000), '160.00 EUR brutto (2 Jahre)');
-    assert.equal(show(o, 'price.renewal', 16000), '160.00 EUR brutto (2 Jahre)');
-    assert.equal(show(o, 'price.setup', 0), '0.00 EUR brutto');
+    assert.equal(show(o, 'price.year1', 16000), '160,00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.year1_regular', 16000), '160,00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.renewal', 16000), '160,00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.setup', 0), '0,00 EUR brutto');
     const one = offer({ price: { unit: 'year', term_years: 1 } });
-    assert.equal(show(one, 'price.year1', 8000), '80.00 EUR brutto');
+    assert.equal(show(one, 'price.year1', 8000), '80,00 EUR brutto');
   });
 
   it('shows a term change as numbers in the PR table and the issue form', () => {
@@ -724,7 +726,7 @@ describe('values in the PR table and the issue form', () => {
     const rows = prRows(result).split('\n').slice(2);
     assert.deepEqual(rows, [
       `| host-europe | de | price.term_years | 1 | 2 | ${URL_HE} | 2026-11-28 |`,
-      `| host-europe | de | price.year1 | 80.00 USD ohne MwSt.-Angabe | 160.00 USD ohne MwSt.-Angabe (2 Jahre) | ${URL_HE} | 2026-11-28 |`,
+      `| host-europe | de | price.year1 | 80,00 USD ohne MwSt.-Angabe | 160,00 USD ohne MwSt.-Angabe (2 Jahre) | ${URL_HE} | 2026-11-28 |`,
     ]);
     const forms = issueForms(result);
     assert.equal(forms[0].fields.wert_tabelle, '1');
@@ -741,14 +743,14 @@ describe('values in the PR table and the issue form', () => {
     const lines = prRows(result).split('\n');
     assert.equal(
       lines[2],
-      `| host-europe | de | price.renewal | 198.00 EUR brutto (2 Jahre) | unknown | ${URL_HE} | 2026-11-28 |`,
+      `| host-europe | de | price.renewal | 198,00 EUR brutto (2 Jahre) | unknown | ${URL_HE} | 2026-11-28 |`,
     );
     assert.equal(
       lines.at(-1),
       'Known price removed on purpose (--delist): price.renewal. Reason: TLD no longer offered',
     );
     const forms = issueForms(result);
-    assert.equal(forms[0].fields.wert_tabelle, '198.00 EUR brutto (2 Jahre)');
+    assert.equal(forms[0].fields.wert_tabelle, '198,00 EUR brutto (2 Jahre)');
     assert.equal(forms[0].fields.wert_richtig, 'unknown');
   });
 });

@@ -112,8 +112,11 @@ export function parseAmount(text) {
   return Number(m[1]) * 100 + Number(cents);
 }
 
-/** cents -> "1.49 EUR" (display only). */
+/**
+ * cents -> "1,49 EUR" (display only, German decimal comma like the rest of the PR table and the
+ * issue form: "brutto", "pro Monat", "19,5 %"). No thousands separator.
+ */
 export function formatAmount(cents, currency) {
   if (cents === null || cents === undefined) return 'unknown';
-  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')} ${currency}`;
+  return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')} ${currency}`;
 }

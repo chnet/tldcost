@@ -14,10 +14,28 @@ export const PROVIDER_TABLE_PAGES = [
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
 
-/** Text content of an HTML fragment: tags removed, entities decoded, whitespace collapsed. */
+/**
+ * The fragment without its tags, read character by character: everything from a "<" up to the
+ * next ">" is dropped, a "<" without a later ">" drops the rest, and a lone ">" is dropped too.
+ * A scan instead of a regular expression replace: one replace pass can leave or rebuild a tag.
+ */
+function stripTags(html) {
+  let out = '';
+  let inTag = false;
+  for (const ch of html) {
+    if (ch === '<') inTag = true;
+    else if (ch === '>') inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out;
+}
+
+/**
+ * Text content of an HTML fragment: tags removed, entities decoded, whitespace collapsed. A "<" or
+ * ">" that decoding brings back (&lt;script&gt;) is removed as well, so the result never holds one.
+ */
 export function cellText(html) {
-  return html
-    .replace(/<[^>]*>/g, '')
+  return stripTags(html)
     .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e) => {
       if (e[0] === '#') {
         const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
@@ -25,6 +43,7 @@ export function cellText(html) {
       }
       return ENTITIES[e.toLowerCase()] ?? m;
     })
+    .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

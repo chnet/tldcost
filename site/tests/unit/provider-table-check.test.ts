@@ -60,7 +60,21 @@ describe('providerTableFindings', () => {
 
 describe('cellText and pages', () => {
   it('strips tags, decodes entities and collapses whitespace', () => {
-    expect(cellText(' <code>manual</code>\n  &lt;x&gt; &#39;y&#39; ')).toBe("manual <x> 'y'");
+    expect(cellText(' <code>manual</code>\n  &lt;x&gt; &#39;y&#39; ')).toBe("manual x 'y'");
+  });
+
+  it('never returns a "<" or ">", also not from decoded entities or nested and open tags', () => {
+    // decoding comes after the tag removal, so an escaped tag must not come back as markup
+    expect(cellText('&lt;script&gt;x')).toBe('scriptx');
+    expect(cellText('&#60;script&#x3e;x &LT;b&GT;')).toBe('scriptx b');
+    // nested tags: the inner ">" ends the tag, the rest is text, the lone ">" goes
+    expect(cellText('<<b>b>x')).toBe('bx');
+    expect(cellText('<scr<script>ipt>alert(1)')).toBe('iptalert(1)');
+    // a "<" that is never closed drops the rest of the cell
+    expect(cellText('Alpha <b')).toBe('Alpha');
+    expect(cellText('Alpha <')).toBe('Alpha');
+    // a lone ">" outside a tag is dropped
+    expect(cellText('a > b')).toBe('a b');
   });
 
   it('checks the DE and the EN methodology page with the headers of provider-sources.mjs', () => {

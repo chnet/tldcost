@@ -17,9 +17,17 @@ import {
   SITE_ORIGIN,
 } from '../../../src/lib/api';
 import { buildOpenApi } from '../../../src/lib/openapi';
+import { PROVIDER_TABLE_HEADERS } from '../../../src/lib/provider-sources.mjs';
 import { recordSchema } from '../../../src/lib/site-data';
 
 export const FIXTURE_DATA = resolve(import.meta.dirname, '../../fixtures/data');
+
+/** The provider table of /methodik/ for these provider names, as provider-sources.mjs renders it. */
+export function providerTableHtml(header: string[], names: string[]): string {
+  const th = header.map((h) => `<th>${h}</th>`).join('');
+  const rows = names.map((n) => `<tr><td>${n}</td><td>x</td><td>–</td></tr>`).join('');
+  return `<table><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`;
+}
 
 /** One page as the Layout writes it, reduced to what checkI18n and cspFindings read. */
 export function page(path: string, opts: { noindex?: boolean; body?: string } = {}): string {
@@ -74,11 +82,23 @@ export function fixtureDist(): FixtureDist {
   write('api/v1/tlds.json', buildTlds(data));
   for (const tld of tlds) write(`api/v1/offers/${tld}.json`, buildTld(data, tld));
 
-  const paths = ['/', '/portfolio/', '/api/', ...tlds.map((t) => `/tld/${t}/`)].flatMap((p) => [
-    p,
-    `/en${p}`,
-  ]);
+  const paths = [
+    '/',
+    '/portfolio/',
+    '/api/',
+    '/methodik/',
+    ...tlds.map((t) => `/tld/${t}/`),
+  ].flatMap((p) => [p, `/en${p}`]);
   for (const p of paths) write(`${p.slice(1)}index.html`, page(p));
+  const names = data.providers.map((p) => p.name);
+  write(
+    'methodik/index.html',
+    page('/methodik/', { body: providerTableHtml(PROVIDER_TABLE_HEADERS.de, names) }),
+  );
+  write(
+    'en/methodik/index.html',
+    page('/en/methodik/', { body: providerTableHtml(PROVIDER_TABLE_HEADERS.en, names) }),
+  );
   write('api/v1/index.html', page('/api/v1/', { noindex: true }));
   write('404.html', page('/404.html', { noindex: true, body: '<div lang="en">Not found</div>' }));
   write('sitemap.xml', sitemapXml(sitemapUrls(paths, SITE_ORIGIN)));

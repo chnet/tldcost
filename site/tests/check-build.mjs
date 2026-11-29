@@ -14,7 +14,9 @@
 //   - the English version (Archiv-Issue 33): page pairs, hreflang, canonical, html lang, no German UI text on
 //     English pages (tests/check-i18n.mjs);
 //   - the stubbed preload helper is in effect and no lazy chunk needs CSS a page does not link
-//     (tests/check-lazy-chunks.mjs).
+//     (tests/check-lazy-chunks.mjs);
+//   - the provider table on /methodik/ and /en/methodik/ lists exactly the providers of <data dir>
+//     (tests/check-provider-table.mjs; catches a reused Astro data store from another data dir).
 // The checks themselves are in tests/build-checks.mjs (check()); this file is the command line.
 // Needs the built @tldcost/core (npm run build:core).
 import { check } from './build-checks.mjs';

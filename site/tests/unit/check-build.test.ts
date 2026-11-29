@@ -15,7 +15,14 @@ import {
   pageType,
   SCHEMAS,
 } from '../build-checks.mjs';
-import { FIXTURE_DATA, fixtureDist, page, removeFixtureDists } from './helpers/fixture-dist';
+import { PROVIDER_TABLE_HEADERS } from '../../src/lib/provider-sources.mjs';
+import {
+  FIXTURE_DATA,
+  fixtureDist,
+  page,
+  providerTableHtml,
+  removeFixtureDists,
+} from './helpers/fixture-dist';
 
 afterAll(removeFixtureDists);
 
@@ -37,7 +44,38 @@ describe('build checks', () => {
     expect(r.errors).toEqual([]);
     expect(d.tlds.length).toBeGreaterThan(0);
     expect(r.summary).toBe(
-      `${d.tlds.length} TLD files, ${d.tlds.length} TLD pages, ${6 + 2 * d.tlds.length} sitemap URLs`,
+      `${d.tlds.length} TLD files, ${d.tlds.length} TLD pages, ${8 + 2 * d.tlds.length} sitemap URLs`,
+    );
+  });
+
+  it('require the provider table of /methodik/ to list exactly the providers of the data', () => {
+    // a reused Astro data store from a build with other data: the real providers in the fixture build
+    expect(
+      findings((d) =>
+        d.write(
+          'methodik/index.html',
+          page('/methodik/', {
+            body: providerTableHtml(PROVIDER_TABLE_HEADERS.de, ['IONOS', 'STRATO']),
+          }),
+        ),
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        'methodik/index.html: provider table: "IONOS" is not a provider of the data',
+        expect.stringMatching(
+          /^methodik\/index\.html: provider table: provider ".+" of the data is missing$/,
+        ),
+      ]),
+    );
+    expect(
+      findings((d) =>
+        d.write('en/methodik/index.html', page('/en/methodik/', { body: '<p>no table</p>' })),
+      ),
+    ).toContain(
+      'en/methodik/index.html: provider table (header Provider | Collection | Note): found 0, expected 1',
+    );
+    expect(findings((d) => d.remove('en/methodik/index.html'))).toContain(
+      'en/methodik/index.html missing (provider table)',
     );
   });
 

@@ -11,6 +11,7 @@ import { responseValidator, validateOpenApi } from './api-validator.mjs';
 import { cspFindings } from './check-csp.mjs';
 import { checkI18n } from './check-i18n.mjs';
 import { lazyChunkFindings } from './check-lazy-chunks.mjs';
+import { PROVIDER_TABLE_PAGES, providerTableFindings } from './check-provider-table.mjs';
 
 const SITE = 'https://tldcost.io';
 
@@ -197,6 +198,16 @@ export function check(distArg, dataArg) {
   }
   for (const e of lazyChunkFindings(dist)) fail(e);
   for (const e of budgetFindings(dist)) fail(e);
+  const providerNames = data.providers.map((p) => p.name);
+  for (const [rel, header] of PROVIDER_TABLE_PAGES) {
+    const page = join(dist, rel);
+    if (!existsSync(page)) {
+      fail(`${rel} missing (provider table)`);
+      continue;
+    }
+    for (const e of providerTableFindings(readFileSync(page, 'utf8'), header, providerNames))
+      fail(`${rel}: ${e}`);
+  }
   const robots = readFileSync(join(dist, 'robots.txt'), 'utf8');
   if (!robots.includes(`Sitemap: ${SITE}/sitemap.xml`)) fail('robots.txt: no Sitemap line');
 

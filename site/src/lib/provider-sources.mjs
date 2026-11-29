@@ -53,6 +53,9 @@ const TEXT = {
   },
 };
 
+/** Header rows of the provider table per language (also read by tests/check-provider-table.mjs). */
+export const PROVIDER_TABLE_HEADERS = { de: TEXT.de.header, en: TEXT.en.header };
+
 /** @typedef {'de' | 'en'} Lang */
 
 const text = (/** @type {string} */ value) => ({ type: 'text', value });

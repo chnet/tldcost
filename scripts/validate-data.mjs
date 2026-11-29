@@ -7,7 +7,8 @@
 // net) need a VAT rate (offer or provider), at most one provider is the portal operator, a
 // provider without offers says why (collection.status excluded or pending, Methodik list), while a
 // provider with such a status has no offers, and price.transfer_includes_term true and
-// promo.max_per_customer need their source (url or quote). Every offer has a price history
+// promo.max_per_customer need their source (url or quote), and a hand-entered offer (method manual)
+// has confidence medium or low, never high. Every offer has a price history
 // (schema/history.schema.json) whose dates ascend strictly, whose entries share the offer's
 // currency, price unit and VAT mode, and whose last entry is the offer's current price state; a
 // history without an offer is a finding too (`npm run history:sync` writes them).
@@ -123,6 +124,9 @@ export function offerPriceState(offer) {
  * packages/core FOREIGN_MARKET_CURRENCIES, kept equal by a test).
  */
 export const FOREIGN_MARKET_CURRENCIES = ['USD'];
+
+/** evidence.confidence allowed for method manual: at most medium, never high. */
+export const MANUAL_CONFIDENCE = new Set(['medium', 'low']);
 
 /**
  * Hand-entered multi-year offers entered before evidence.quote existed (#28), by
@@ -308,6 +312,13 @@ export function validateDir(dir, validators = makeValidators()) {
         ) {
           findings.push(
             `${rel(file)}: promo.max_per_customer needs max_per_customer_source (url or quote)`,
+          );
+        }
+        // a hand-entered offer is at most as reliable as the person's reading of the page:
+        // confidence medium (with evidence) or low, never high
+        if (doc.evidence.method === 'manual' && !MANUAL_CONFIDENCE.has(doc.evidence.confidence)) {
+          findings.push(
+            `${rel(file)}: evidence.confidence ${doc.evidence.confidence} is not allowed for method manual (at most medium)`,
           );
         }
         // a hand-entered price with a multi-year term (e.g. .ai, 2 years): only with the verbatim

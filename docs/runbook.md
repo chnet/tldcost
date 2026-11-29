@@ -67,7 +67,7 @@ npx cdk deploy tldcost-cert -c account=<account> --profile <profile>
 
 CloudFormation creates the certificate and **waits** until ACM has validated it. The terminal stays open during this time. Run 3b and 3c in parallel in a second terminal.
 
-With alternate domains in `infra/cdk.json` (today `tldcost.de` and `www.tldcost.de`), a fresh deploy of `tldcost-cert` (for example after an account move) also creates certificate generation 2 and waits until it is ISSUED as well. The validation CNAMEs of the alternate domains must then be in their zone too. The values depend on the account: after an account move, read them for generation 1 in 3b and for generation 2 in step 4 of [Alternate domain tldcost.de](#alternate-domain-tldcostde-bluegreen-certificate), and add the new ones.
+The certificate covers `tldcost.io`, `www.tldcost.io` and the alternate domains in `infra/cdk.json` (today `tldcost.de` and `www.tldcost.de`). A fresh deploy of `tldcost-cert` (for example after an account move) waits until all four names are validated, so the validation CNAMEs of the alternate domains must be in their zone too. The values depend on the account: after an account move, read them in 3b and add the new ones.
 
 **3b. Read the validation CNAMEs from `describe-certificate`**
 
@@ -75,16 +75,16 @@ Take the certificate ARN from the stack, not from `list-certificates`: there can
 
 ```bash
 ARN=$(aws cloudformation describe-stack-resources --stack-name tldcost-cert --region us-east-1 --profile <profile> \
-  --query "StackResources[?ResourceType=='AWS::CertificateManager::Certificate' && starts_with(LogicalResourceId, 'Certificate') && !starts_with(LogicalResourceId, 'CertificateWithAlternates')].PhysicalResourceId | [0]" --output text)
+  --query "StackResources[?ResourceType=='AWS::CertificateManager::Certificate' && starts_with(LogicalResourceId, 'CertificateWithAlternates')].PhysicalResourceId | [0]" --output text)
 aws acm describe-certificate --certificate-arn "$ARN" --region us-east-1 --profile <profile> \
   --query 'Certificate.DomainValidationOptions[].[DomainName,ResourceRecord.Name,ResourceRecord.Type,ResourceRecord.Value]' --output table
 ```
 
-This returns two CNAMEs (for `tldcost.io` and `www.tldcost.io`).
+This returns four CNAMEs (for `tldcost.io`, `www.tldcost.io`, `tldcost.de` and `www.tldcost.de`); each goes into the zone of its domain.
 
 **3c. CNAME PR in the operator's zone repository**
 
-Add the two CNAMEs as literal values via PR in the operator's zone repository and merge it. They stay in place permanently, so that ACM can renew the certificate automatically.
+Add the CNAMEs as literal values via PR in the operator's zone repository and merge it. They stay in place permanently, so that ACM can renew the certificate automatically.
 
 Check directly at the Route 53 zone (expected for each name: the ACM value `_….acm-validations.aws.`):
 
@@ -108,7 +108,7 @@ After that, `cdk deploy tldcost-cert` completes successfully. If it times out be
 ```bash
 SITE_REGION=eu-west-1
 CERT_ARN=$(aws cloudformation describe-stacks --stack-name tldcost-cert --region us-east-1 --profile <profile> \
-  --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" --output text)
+  --query "Stacks[0].Outputs[?OutputKey=='CertificateWithAlternatesArn'].OutputValue" --output text)
 npx cdk deploy tldcost -c account=<account> -c siteRegion="$SITE_REGION" -c certificateArn="$CERT_ARN" --profile <profile>
 ```
 
@@ -195,7 +195,7 @@ For now, the only trigger is `workflow_dispatch`. Check: `curl -sI https://tldco
 
 ### Infrastructure
 
-**Revert an infra change:** Revert the commit in `infra/` and run `cdk deploy` locally (step 3a or 4), after approval by the operator.
+**Revert an infra change:** Revert the commit in `infra/` and run `cdk deploy` locally (step 3a or 4), after approval by the operator. Exception: a revert of the removal of certificate generation 1 does not bring the old certificate back; its deploy creates a NEW certificate for `tldcost.io` and `www.tldcost.io`, with new validation CNAMEs (step 3b).
 
 ## Alternate domain tldcost.de (blue/green certificate)
 
@@ -226,7 +226,7 @@ For now, the only trigger is `workflow_dispatch`. Check: `curl -sI https://tldco
 
    ```bash
    ARN1=$(aws cloudformation describe-stacks --stack-name tldcost-cert --region us-east-1 --profile <profile> \
-     --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" --output text)   # keep for the rollback
+     --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" --output text)   # history: that rollback no longer exists
    npx cdk diff tldcost -c account=<account> -c siteRegion="$SITE_REGION" -c certificateArn="$ARN2" --profile <profile> --no-change-set
    npx cdk deploy tldcost -c account=<account> -c siteRegion="$SITE_REGION" -c certificateArn="$ARN2" --profile <profile>
    ```
@@ -244,10 +244,23 @@ For now, the only trigger is `workflow_dispatch`. Check: `curl -sI https://tldco
    dig +short CAA tldcost.de
    ```
 
-**Rollback** (until generation 1 is removed): deploy the site stack with generation 1 and without alternate domains, then revert the `cdk.json` change by PR and remove the alias records of `tldcost.de`:
+**Generation 1 removed** (a separate change at the earliest a week after a successful check). Before its deploy, the operator checks two things:
+
+1. The distribution uses generation 2: `aws cloudfront get-distribution-config --id <DistributionId> --query DistributionConfig.ViewerCertificate.ACMCertificateArn` returns the output `CertificateWithAlternatesArn`.
+2. Generation 1 is not in use. Otherwise CloudFormation cannot delete it during the cleanup:
+
+   ```bash
+   ARN1=$(aws cloudformation describe-stack-resources --stack-name tldcost-cert --region us-east-1 --profile <profile> \
+     --query "StackResources[?ResourceType=='AWS::CertificateManager::Certificate' && starts_with(LogicalResourceId, 'Certificate') && !starts_with(LogicalResourceId, 'CertificateWithAlternates')].PhysicalResourceId | [0]" --output text)
+   aws acm describe-certificate --certificate-arn "$ARN1" --region us-east-1 --profile <profile> \
+     --query Certificate.InUseBy   # expected: [] (empty); otherwise stop
+   ```
+
+Then diff (only `Certificate…` and the output `CertificateArn` are removed) and deploy `tldcost-cert`:
 
 ```bash
-npx cdk deploy tldcost -c account=<account> -c siteRegion="$SITE_REGION" -c certificateArn="$ARN1" -c 'alternateDomainNames=[]' --profile <profile>
+npx cdk diff tldcost-cert -c account=<account> --profile <profile> --no-change-set
+npx cdk deploy tldcost-cert -c account=<account> --profile <profile>
 ```
 
-**Remove generation 1** (separate change, at the earliest a week after a successful check): first confirm that the distribution uses generation 2 (`aws cloudfront get-distribution-config --id <DistributionId> --query DistributionConfig.ViewerCertificate.ACMCertificateArn`), then diff (only generation 1 and its output are removed) and deploy `tldcost-cert`.
+After that deploy there is no rollback to generation 1. Steps 1 to 8 above are the history of the switch; for a later change of the alternate domains see [`infra/README.md`](../infra/README.md#alternate-domains-bluegreen-certificate).

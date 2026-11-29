@@ -12,44 +12,28 @@ export interface TldcostCertStackProps extends StackProps {
  * domains account) via a PR in the zone repo. CloudFormation waits until the certificate is ISSUED.
  */
 export class TldcostCertStack extends Stack {
+  /** The only certificate: apex + www + alternate domains. */
   public readonly certificate: acm.Certificate;
-  /** Generation 2: apex + www + alternate domains. Only present when alternateDomainNames is set. */
-  public readonly alternateCertificate?: acm.Certificate;
 
   constructor(scope: Construct, id: string, props: TldcostCertStackProps) {
     super(scope, id, props);
     const hosts = siteHostNames(props.config);
 
-    // Generation 1: apex + www only, pinned. A change of alternateDomainNames must never replace the
-    // certificate the distribution is using (a replaced certificate that is still in use cannot be
-    // deleted during the stack cleanup).
-    this.certificate = new acm.Certificate(this, 'Certificate', {
+    // The construct ID stays 'CertificateWithAlternates' (the former generation 2), so its logical ID
+    // and the certificate the distribution uses do not change. Generation 1 (apex + www only, construct
+    // ID 'Certificate') is gone. A later change of alternateDomainNames changes the names of this
+    // certificate, so CloudFormation would replace the certificate in use: such a change needs the
+    // blue/green order again (a second certificate next to this one, switch, then remove this one).
+    this.certificate = new acm.Certificate(this, 'CertificateWithAlternates', {
       domainName: hosts.apex,
-      subjectAlternativeNames: [hosts.wwwDomain],
+      subjectAlternativeNames: hosts.redirectHosts,
       validation: acm.CertificateValidation.fromDns(),
     });
-
-    // Generation 2 (blue/green): created next to generation 1 when alternate domains are configured.
-    // The site stack switches to it via -c certificateArn=...; rollback = generation 1 ARN.
-    // Generation 1 is removed in a later change, once no distribution uses it.
-    if (props.config.alternateDomainNames.length > 0) {
-      this.alternateCertificate = new acm.Certificate(this, 'CertificateWithAlternates', {
-        domainName: hosts.apex,
-        subjectAlternativeNames: hosts.redirectHosts,
-        validation: acm.CertificateValidation.fromDns(),
-      });
-      new CfnOutput(this, 'CertificateWithAlternatesArn', {
-        value: this.alternateCertificate.certificateArn,
-        description:
-          'Certificate incl. alternate domains: pass to the site stack as -c certificateArn=... once ISSUED',
-      });
-    }
-
-    new CfnOutput(this, 'CertificateArn', {
+    new CfnOutput(this, 'CertificateWithAlternatesArn', {
       value: this.certificate.certificateArn,
+      // Description unchanged from generation 2, so the output does not change either.
       description:
-        'Pass to the site stack as -c certificateArn=... once ISSUED. Validation CNAMEs: ' +
-        "aws acm describe-certificate --region us-east-1 --query 'Certificate.DomainValidationOptions[].ResourceRecord'",
+        'Certificate incl. alternate domains: pass to the site stack as -c certificateArn=... once ISSUED',
     });
   }
 }

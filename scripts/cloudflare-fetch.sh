@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Cloudflare Registrar domain-check for the data workflow (job cloudflare-fetch in update-data.yml).
 # The only place that sees the Cloudflare token and account ID: it runs in its own job without npm
-# and without any third-party code, and hands the raw responses to the scraper as a file. The
-# scraper (adapter cloudflare) never sees a secret.
+# and without any third-party code, and hands the scraper a file with only the fields it reads and
+# the sha256 of each response, never a raw response (see Output below). The scraper (adapter
+# cloudflare) never sees a secret.
 #
 #   CLOUDFLARE_REGISTRAR_TOKEN=… CLOUDFLARE_REGISTRAR_ACCOUNT_ID=… \
 #     bash scripts/cloudflare-fetch.sh data/offers/cloudflare "$RUNNER_TEMP/cloudflare-checks.json"

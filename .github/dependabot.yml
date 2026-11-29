@@ -12,6 +12,10 @@
 # - typescript: no major updates for now. TypeScript 7 is not yet supported by typescript-eslint,
 #   @astrojs/check and Volar: their peer ranges for typescript end below 7, so npm ci fails with
 #   ERESOLVE. Remove this ignore once all three support TypeScript 7.
+#   GitHub states that ignored dependencies are skipped for security updates too, but not whether
+#   that holds for an ignore limited by update-types; a security fix that exists only in
+#   TypeScript 7 may therefore not be proposed, so check advisories for typescript by hand while
+#   this ignore is in place.
 # - github-actions: the SHA pins in .github/workflows; Dependabot updates the SHA and the version
 #   comment together.
 version: 2

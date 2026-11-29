@@ -2,8 +2,9 @@
 // 2026-11-28). The API has no TLD price list: it prices single domain names. This adapter makes no
 // request and never sees a secret. A separate job of the data workflow (cloudflare-fetch, without
 // npm and third-party code) runs scripts/cloudflare-fetch.sh with the token and account ID: one
-// domain-check per stored offer for a random name that is very likely free. It hands the raw
-// responses over as a file: CLOUDFLARE_CHECKS_FILE.
+// domain-check per stored offer for a random name that is very likely free. It hands over, as a
+// file (CLOUDFLARE_CHECKS_FILE), only the fields this adapter reads and the sha256 of each raw
+// response; the raw responses never leave that job.
 //
 // Without CLOUDFLARE_CHECKS_FILE (local runs, the switch CLOUDFLARE_PRICES off, a run off main) the
 // adapter returns an empty result: the stored offers stay as they are. When the variable is set but
@@ -20,7 +21,6 @@
 // Cloudflare makes no VAT statement in the API: vat_included null. The API has no transfer price:
 // transfer_in is never written, the stored value stays.
 import { readFileSync } from 'node:fs';
-import { evidenceHash } from '../evidence.js';
 import { toCents } from '../money.js';
 import { newResult, type Adapter, type AdapterContext, type AdapterResult } from '../types.js';
 
@@ -67,7 +67,13 @@ export interface Check {
   fetched_at: string;
   /** HTTP status; 0 = the request failed. */
   status: number;
-  body_base64: string;
+  /** sha256 of the raw response bytes, as evidenceHash writes it ("sha256:<hex>"). */
+  body_sha256: string;
+  /**
+   * The response reduced to the fields read here (same structure, no type conversion), or null when
+   * it was empty or not a single JSON object.
+   */
+  response: unknown;
 }
 
 /**
@@ -88,14 +94,15 @@ export const readChecksFromEnv: ChecksReader = () => {
 };
 
 const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const SHA256 = /^sha256:[0-9a-f]{64}$/;
 
 const show = (v: unknown): string => JSON.stringify(v) ?? String(v);
 
 /** The checks file to its checks by TLD; throws unless every entry has the expected shape. */
 export function parseChecks(text: string): Map<string, Check> {
   const json = JSON.parse(text) as { schema_version?: unknown; checks?: unknown };
-  if (json.schema_version !== 1 || !Array.isArray(json.checks)) {
-    throw new Error('checks file: expected schema_version 1 and a checks list');
+  if (json.schema_version !== 2 || !Array.isArray(json.checks)) {
+    throw new Error('checks file: expected schema_version 2 and a checks list');
   }
   const checks = new Map<string, Check>();
   for (const c of json.checks as (Partial<Check> | null)[]) {
@@ -107,7 +114,9 @@ export function parseChecks(text: string): Map<string, Check> {
       typeof c.fetched_at === 'string' &&
       ISO_SECONDS.test(c.fetched_at) &&
       Number.isInteger(c.status) &&
-      typeof c.body_base64 === 'string';
+      typeof c.body_sha256 === 'string' &&
+      SHA256.test(c.body_sha256) &&
+      (c.response === null || (typeof c.response === 'object' && !Array.isArray(c.response)));
     if (!ok || checks.has(c.tld as string)) {
       throw new Error(`checks file: bad or duplicate entry ${show(c?.tld)}`);
     }
@@ -141,9 +150,12 @@ function apiErrors(errors: unknown): string {
     .join('; ');
 }
 
-/** The checked domain from a domain-check response body; throws on anything else. */
-export function readCheck(text: string, name: string): CheckedDomain {
-  const json = JSON.parse(text) as CheckResponse;
+/** The checked domain from a (reduced) domain-check response; throws on anything else. */
+export function readCheck(response: unknown, name: string): CheckedDomain {
+  if (response === null || typeof response !== 'object') {
+    throw new Error('response is not a JSON object');
+  }
+  const json = response as CheckResponse;
   if (json.success !== true) {
     throw new Error(`success ${show(json.success)} (${apiErrors(json.errors)})`);
   }
@@ -177,18 +189,16 @@ export function priceOf(d: CheckedDomain): { year1: number; renewal: number } {
 }
 
 /** The prices of one check; throws with the reason when it cannot be used. */
-function evaluate(check: Check, text: string): { year1: number; renewal: number } {
+function evaluate(check: Check): { year1: number; renewal: number } {
   if (check.status === 0) throw new Error('request failed (no response)');
   if (check.status < 200 || check.status > 299) {
-    let details = '';
-    try {
-      details = ` (${apiErrors((JSON.parse(text) as CheckResponse).errors)})`;
-    } catch {
-      // not JSON: the status alone
-    }
+    // not JSON: the status alone
+    const details = check.response
+      ? ` (${apiErrors((check.response as CheckResponse).errors)})`
+      : '';
     throw new Error(`HTTP ${check.status}${details}`);
   }
-  return priceOf(readCheck(text, check.name));
+  return priceOf(readCheck(check.response, check.name));
 }
 
 export function createCloudflareAdapter(readChecks: ChecksReader): Adapter {
@@ -223,10 +233,9 @@ export function createCloudflareAdapter(readChecks: ChecksReader): Adapter {
           result.failed.push({ tld, reason: 'no domain-check result for this TLD' });
           continue;
         }
-        const bytes = Buffer.from(check.body_base64, 'base64');
         let price;
         try {
-          price = evaluate(check, bytes.toString('utf8'));
+          price = evaluate(check);
         } catch (err) {
           result.failed.push({ tld, reason: (err as Error).message });
           continue;
@@ -256,7 +265,7 @@ export function createCloudflareAdapter(readChecks: ChecksReader): Adapter {
             source_endpoint: CLOUDFLARE_ENDPOINT,
             fetched_at: check.fetched_at,
             method: 'api',
-            evidence_hash: evidenceHash(bytes),
+            evidence_hash: check.body_sha256,
             // VAT treatment for EU consumers is unknown (provider research)
             confidence: 'medium',
           },

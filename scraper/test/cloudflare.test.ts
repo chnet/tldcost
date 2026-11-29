@@ -23,17 +23,32 @@ const LABEL = 'tldcost-check-000000000000';
 const OWNER = fixture('cloudflare/domain-check.json');
 const okBody = (tld: string) => OWNER.replace(`${LABEL}.com`, `${LABEL}.${tld}`);
 
+/**
+ * The response as scripts/cloudflare-fetch.sh hands it over: one JSON object, else null. The script's
+ * reduction to the read fields is tested in scripts/cloudflare-fetch.test.mjs; the adapter must not
+ * depend on it, so the test bodies here go in unreduced.
+ */
+const responseOf = (body: string): unknown => {
+  try {
+    const json: unknown = JSON.parse(body);
+    return json !== null && typeof json === 'object' && !Array.isArray(json) ? json : null;
+  } catch {
+    return null;
+  }
+};
+
 const check = (tld: string, body: string, over: Partial<Check> = {}): Check => ({
   tld,
   name: `${LABEL}.${tld}`,
   fetched_at: '2026-11-30T06:31:02Z',
   status: 200,
-  body_base64: Buffer.from(body).toString('base64'),
+  body_sha256: evidenceHash(body),
+  response: responseOf(body),
   ...over,
 });
 
 const file = (checks: unknown[], over: Record<string, unknown> = {}) =>
-  new TextEncoder().encode(JSON.stringify({ schema_version: 1, checks, ...over }));
+  new TextEncoder().encode(JSON.stringify({ schema_version: 2, checks, ...over }));
 
 const fetchWith = (raw: Uint8Array | 'missing' | undefined, tlds: readonly string[] = ['com']) =>
   createCloudflareAdapter(() => raw).fetch(ctxFor(testHttp({}).http, tlds));
@@ -80,6 +95,32 @@ describe('cloudflare adapter', () => {
     // the API has no transfer price: transfer_in is never written (the stored value stays)
     expect(com?.price).not.toHaveProperty('transfer_in');
     expect(CLOUDFLARE_ENDPOINT).toContain('/accounts/:account_id/');
+  });
+
+  it('maps the reduced response as scripts/cloudflare-fetch.sh writes it (owner test response)', async () => {
+    // the expected output of the script's reduction for the owner fixture
+    // (scripts/cloudflare-fetch.test.mjs, "reduces the owner's test response")
+    const reduced = {
+      success: true,
+      errors: [],
+      result: {
+        domains: [
+          {
+            name: `${LABEL}.com`,
+            registrable: true,
+            tier: 'standard',
+            reason: null,
+            pricing: { currency: 'USD', registration_cost: '11.17', renewal_cost: '11.17' },
+          },
+        ],
+      },
+    };
+    const result = await fetchWith(file([check('com', okBody('com'), { response: reduced })]));
+    expect(result.failed).toEqual([]);
+    expect(result.offers[0]).toMatchObject({
+      price: { year1: 1117, year1_regular: 1117, renewal: 1117 },
+      evidence: { evidence_hash: evidenceHash(okBody('com')) },
+    });
   });
 
   it('reads every stored TLD, skips .ai and TLDs without a stored offer', async () => {
@@ -228,6 +269,93 @@ describe('cloudflare adapter', () => {
       });
     }
 
+    // the fetch script's marker for a value of an unexpected type (scripts/cloudflare-fetch.sh)
+    const M = (type: string) => ({ unexpected_type: type });
+    const reduced = (over: Record<string, unknown>, domain: Record<string, unknown> = {}) => ({
+      success: true,
+      errors: [],
+      result: {
+        domains: [
+          {
+            name: `${LABEL}.com`,
+            registrable: true,
+            tier: 'standard',
+            reason: null,
+            pricing: { currency: 'USD', registration_cost: '11.17', renewal_cost: '11.17' },
+            ...domain,
+          },
+        ],
+      },
+      ...over,
+    });
+    const marked: [string, unknown, RegExp, number?][] = [
+      [
+        'success as a marker',
+        reduced({ success: M('object') }),
+        /^success \{"unexpected_type":"object"\}/,
+      ],
+      ['result as a marker', reduced({ result: M('array') }), /no result\.domains/],
+      ['domains as a marker', reduced({ result: { domains: M('object') } }), /no result\.domains/],
+      [
+        'registrable as a marker',
+        reduced({}, { registrable: M('object') }),
+        /^registrable \{"unexpected_type"/,
+      ],
+      [
+        'tier as a marker',
+        reduced({}, { tier: M('array') }),
+        /^tier \{"unexpected_type":"array"\}/,
+      ],
+      ['pricing as a marker', reduced({}, { pricing: M('array') }), /currency undefined/],
+      [
+        'currency as a marker',
+        reduced(
+          {},
+          { pricing: { currency: M('object'), registration_cost: '1.00', renewal_cost: '1.00' } },
+        ),
+        /currency \{"unexpected_type":"object"\}/,
+      ],
+      [
+        'registration_cost as a marker',
+        reduced(
+          {},
+          { pricing: { currency: 'USD', registration_cost: M('array'), renewal_cost: '1.00' } },
+        ),
+        /registration_cost is not a string/,
+      ],
+      [
+        'renewal_cost as a marker',
+        reduced(
+          {},
+          { pricing: { currency: 'USD', registration_cost: '1.00', renewal_cost: M('object') } },
+        ),
+        /renewal_cost is not a string/,
+      ],
+      [
+        'errors as a marker on success false',
+        reduced({ success: false, errors: M('string') }),
+        /^success false \(no error details\)$/,
+      ],
+      [
+        'error fields as markers on HTTP 403',
+        {
+          success: false,
+          errors: [{ code: M('object'), message: M('array') }, M('array')],
+          result: null,
+        },
+        /^HTTP 403 \(\{"unexpected_type":"object"\}: \{"unexpected_type":"array"\}; undefined: undefined\)$/,
+        403,
+      ],
+    ];
+    for (const [label, response, reason, status] of marked) {
+      it(label, async () => {
+        const c = check('com', '', { response, status: status ?? 200 });
+        const result = await fetchWith(file([c]));
+        expect(result.offers).toEqual([]);
+        expect(result.failed).toEqual([{ tld: 'com', reason: expect.stringMatching(reason) }]);
+      });
+    }
+
     it('a stored TLD missing from the file', async () => {
       const result = await fetchWith(file([check('net', okBody('net'))]), ['com', 'net']);
       expect(result.failed).toEqual([
@@ -268,19 +396,32 @@ describe('parseChecks', () => {
   });
 
   const bad: [string, unknown][] = [
-    ['another schema version', { schema_version: 2, checks: [] }],
-    ['no checks list', { schema_version: 1 }],
-    ['a null entry', { schema_version: 1, checks: [null] }],
+    ['the old schema version 1 (raw responses)', { schema_version: 1, checks: [] }],
+    ['no checks list', { schema_version: 2 }],
+    ['a null entry', { schema_version: 2, checks: [null] }],
     [
       'a name for another TLD',
-      { schema_version: 1, checks: [check('com', '', { name: `${LABEL}.net` })] },
+      { schema_version: 2, checks: [check('com', '', { name: `${LABEL}.net` })] },
     ],
-    ['a foreign name', { schema_version: 1, checks: [check('com', '', { name: 'example.com' })] }],
-    ['a bad time', { schema_version: 1, checks: [check('com', '', { fetched_at: '2026-11-30' })] }],
-    ['a bad status', { schema_version: 1, checks: [check('com', '', { status: 2.5 })] }],
-    ['no body', { schema_version: 1, checks: [{ ...check('com', ''), body_base64: undefined }] }],
-    ['no tld', { schema_version: 1, checks: [{ ...check('com', ''), tld: undefined }] }],
-    ['a duplicate', { schema_version: 1, checks: [check('com', ''), check('com', '')] }],
+    ['a foreign name', { schema_version: 2, checks: [check('com', '', { name: 'example.com' })] }],
+    ['a bad time', { schema_version: 2, checks: [check('com', '', { fetched_at: '2026-11-30' })] }],
+    ['a bad status', { schema_version: 2, checks: [check('com', '', { status: 2.5 })] }],
+    ['no hash', { schema_version: 2, checks: [{ ...check('com', ''), body_sha256: undefined }] }],
+    [
+      'a bad hash',
+      { schema_version: 2, checks: [check('com', '', { body_sha256: 'sha256:abc' })] },
+    ],
+    [
+      'a raw body instead of the reduced response',
+      {
+        schema_version: 2,
+        checks: [{ ...check('com', ''), response: undefined, body_base64: '' }],
+      },
+    ],
+    ['a response list', { schema_version: 2, checks: [check('com', '', { response: [] })] }],
+    ['a response string', { schema_version: 2, checks: [check('com', '', { response: 'x' })] }],
+    ['no tld', { schema_version: 2, checks: [{ ...check('com', ''), tld: undefined }] }],
+    ['a duplicate', { schema_version: 2, checks: [check('com', ''), check('com', '')] }],
   ];
   for (const [label, json] of bad) {
     it(`throws on ${label}`, () => {

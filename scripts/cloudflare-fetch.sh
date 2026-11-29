@@ -14,12 +14,16 @@
 # its config on stdin, so neither appears in the process list; the leak check reads them through a
 # process substitution, not from its arguments either. Redirects are not followed.
 #
-# Output (JSON): {"schema_version": 1, "checks": [{tld, name, fetched_at, status, body_base64}]}.
-# status 0 = the request failed (no response). The raw body is kept as base64, so the scraper can
-# hash the exact bytes (evidence_hash). Before the file is written, every response is checked for
-# the token and the account ID: on a hit, or when the check itself fails, nothing is written and the
-# script fails. Messages never
-# contain either value. Needs bash, curl, jq, openssl and base64 (all on the GitHub runner).
+# Output (JSON): {"schema_version": 2, "checks": [{tld, name, fetched_at, status, body_sha256,
+# response}]}. status 0 = the request failed (no response). The raw responses never leave this
+# script: body_sha256 is the sha256 of the raw bytes (for evidence_hash, "sha256:<hex>"), and
+# response keeps only the fields the scraper reads (success, up to three errors with code and
+# message, and the entry for the checked name with name, registrable, tier, reason and the three
+# pricing fields), in the same structure and without converting any type; it is null when the
+# response is empty or not a single JSON object. The scraper decides on every value. Before the
+# file is written, the raw responses and the reduced entries are checked for the token and the
+# account ID: on a hit, or when the check itself fails, nothing is written and the script fails.
+# Messages never contain either value. Needs bash, curl, jq and openssl (all on the GitHub runner).
 set -euo pipefail
 
 fail() {
@@ -38,6 +42,38 @@ account=${CLOUDFLARE_REGISTRAR_ACCOUNT_ID:-}
 [[ "$account" =~ ^[0-9a-f]{32}$ ]] || fail "CLOUDFLARE_REGISTRAR_ACCOUNT_ID has an unexpected format"
 gap=${CLOUDFLARE_FETCH_GAP:-1}
 user_agent='tldcost-bot (+https://tldcost.io/methodik/)'
+# The fields the scraper reads, nothing else. A leaf value (string, number, boolean, null) is kept
+# as it came; a value of an unexpected type (an object or a list where a leaf belongs, anything but
+# the expected object or list for errors, result, domains and pricing) becomes
+# {"unexpected_type": "<type>"}, so no other response content reaches the file. The
+# scraper fails closed on every such marker. A response that is not one JSON object gives null.
+# shellcheck disable=SC2016 # $name is a jq variable
+reduce='def leaf: if type == "object" or type == "array" then {unexpected_type: type} else . end;
+  def marker: {unexpected_type: type};
+  if length == 1 and (.[0] | type) == "object" then .[0] | {
+    success: (.success | leaf),
+    errors: (if (.errors | type) == "array"
+      then [.errors[:3][] | if type == "object"
+        then {code: (.code | leaf), message: (.message | leaf)}
+        elif . == null then null
+        else marker end]
+      elif .errors == null then null
+      else (.errors | marker) end),
+    result: (if (.result | type) == "object"
+      then {domains: (if (.result.domains | type) == "array"
+        then [.result.domains[] | select(type == "object" and .name == $name)
+          | {name: (.name | leaf), registrable: (.registrable | leaf), tier: (.tier | leaf),
+             reason: (.reason | leaf),
+             pricing: (if (.pricing | type) == "object"
+               then .pricing | {currency: (.currency | leaf),
+                 registration_cost: (.registration_cost | leaf),
+                 renewal_cost: (.renewal_cost | leaf)}
+               elif .pricing == null then null
+               else (.pricing | marker) end)}]
+        else (.result.domains | marker) end)}
+      elif .result == null then null
+      else (.result | marker) end)
+  } else null end'
 
 tlds=()
 for file in "$dir"/*.json; do
@@ -78,12 +114,21 @@ for tld in "${tlds[@]}"; do
   fi
   [ -f "$body" ] || : > "$body"
   echo "cloudflare-fetch: .$tld HTTP $status"
+  hash=$(openssl dgst -sha256 -r "$body")
+  hash="sha256:${hash%% *}"
+  [[ "$hash" =~ ^sha256:[0-9a-f]{64}$ ]] || fail ".$tld: no sha256 of the response"
+  # the reduced response goes through a file, never through an argument
+  resp="$work/$tld.response"
+  jq -c -s --arg name "$name" "$reduce" "$body" > "$resp" 2> /dev/null || echo null > "$resp"
+  [ -s "$resp" ] || echo null > "$resp"
   jq -nc --arg tld "$tld" --arg name "$name" --arg at "$fetched_at" --argjson status "$status" \
-    --arg b64 "$(base64 < "$body" | tr -d '\n')" \
-    '{tld: $tld, name: $name, fetched_at: $at, status: $status, body_base64: $b64}' >> "$entries"
+    --arg hash "$hash" --slurpfile response "$resp" \
+    '{tld: $tld, name: $name, fetched_at: $at, status: $status, body_sha256: $hash,
+      response: $response[0]}' >> "$entries"
 done
 
-# Leak check before anything leaves this script: neither value may appear in a response. The values
+# Leak check before anything leaves this script: neither value may appear in a raw response or in a
+# reduced entry (both are in $work, the entries as plain JSON). The values
 # reach grep as a pattern file (printf is a builtin), not as arguments. Fail closed: only exit 1
 # (no match) lets the file through; a match (0) or an error of grep (2) writes nothing.
 set +e
@@ -92,6 +137,6 @@ rc=$?
 set -e
 [ "$rc" -eq 1 ] || fail "leak check: a response contains a Cloudflare secret or grep failed (rc $rc): nothing written"
 
-jq -s '{schema_version: 1, checks: .}' "$entries" > "$work/out.json"
+jq -s '{schema_version: 2, checks: .}' "$entries" > "$work/out.json"
 mv "$work/out.json" "$out"
 echo "cloudflare-fetch: ${#tlds[@]} checks written"

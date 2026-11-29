@@ -3,7 +3,9 @@
 // is meant to find, and that plain links, canonical/alternate and same-origin assets stay allowed.
 // The <link> rel-token rule (a foreign href only with canonical/alternate), the SVG
 // <image>/<use>/<script>/<feImage> rule, the <base href> rule and URLs with leading white space or
-// backslashes close forms the gate once let through; their cases show both sides.
+// backslashes close forms the gate once let through; their cases show both sides. So do character
+// references in markup (&#104;ttps:, &sol;&sol;), a ">" inside an attribute value, and module
+// imports from another origin in scripts.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -207,6 +209,52 @@ describe('check-no-foreign-assets', () => {
       ],
     },
     {
+      pattern: 'character references in markup',
+      foreign: [
+        ['index.html', '<script src="&#104;ttps://cdn.example/x.js"></script>'],
+        ['index.html', '<img src="&#x2F;&#x2F;cdn.example/x.png" alt="">'],
+        ['index.html', '<img src="&#47&#47cdn.example/x.png" alt="">'],
+        ['index.html', '<link rel="stylesheet" href="&sol;&sol;cdn.example/a.css">'],
+        ['index.html', '<img src="https&colon;//cdn.example/x.png" alt="">'],
+        ['icons/a.svg', '<svg><image href="&#x2f;&#x2f;cdn.example/a.png"/></svg>'],
+      ],
+      own: [
+        ['index.html', '<img src="&#47;flags&#47;de.svg" alt="">'],
+        ['index.html', '<p>&lt;script src=&quot;https://cdn.example/x.js&quot;&gt;</p>'],
+        ['index.html', '<p>&#60;script src=&#34;https://cdn.example/x.js&#34;&#62;</p>'],
+        ['index.html', '<a href="&#104;ttps://example.org/">x</a>'],
+      ],
+    },
+    {
+      pattern: '">" inside an attribute value',
+      foreign: [
+        ['index.html', '<link title="a>b" rel="stylesheet" href="https://cdn.example/a.css">'],
+        ['index.html', '<img alt=\'x > y\' src="https://cdn.example/x.png">'],
+        ['index.html', '<script data-x=">" src="//cdn.example/x.js"></script>'],
+        ['index.html', '<head><base target="a>b" href="https://cdn.example/"></head>'],
+      ],
+      own: [
+        ['index.html', '<link title="a>b" rel="canonical" href="https://tldcost.io/">'],
+        ['index.html', '<img alt="src=https://cdn.example/x.png" src="/a.png">'],
+      ],
+    },
+    {
+      pattern: 'module imports from another origin',
+      foreign: [
+        ['_astro/a.mjs', 'import x from "https://cdn.example/m.js";'],
+        ['_astro/b.js', 'import "//cdn.example/m.js";'],
+        ['_astro/c.js', 'const m = import("https://cdn.example/m.js");'],
+        ['_astro/d.mjs', "export * from 'https://cdn.example/m.js';"],
+        ['_astro/e.mjs', 'import{a,b}from"https://cdn.example/m.js"'],
+        ['index.html', '<script type="module">import "https://cdn.example/m.js";</script>'],
+      ],
+      own: [
+        ['_astro/a.mjs', 'import x from "./b.js"; import("/_astro/c.js");'],
+        ['_astro/b.js', 'const u = "https://tldcost.io/api/v1/";'],
+        ['index.html', '<p>import x from "https://cdn.example/m.js"</p>'],
+      ],
+    },
+    {
       pattern: '<base href>',
       foreign: [
         ['index.html', '<head><base href="https://cdn.example/"></head>'],
@@ -246,6 +294,31 @@ describe('check-no-foreign-assets', () => {
     };
     const idle = time({ [path]: make(' ') });
     const long = time({ [path]: make(' '.repeat(100_000)) });
+    expect(long - idle).toBeLessThan(1000);
+  });
+
+  // Linear time for the tag body (quoted values skipped as a whole) and the module imports: a long
+  // tag or clause that ends without a foreign URL must not make the patterns backtrack.
+  it.each([
+    ['many attributes, no src', 'index.html', (n: number) => `<img${' a="x"'.repeat(n)} alt="">`],
+    [
+      '">" in many values',
+      'index.html',
+      (n: number) => `<link${' title="a>b"'.repeat(n)} rel="icon">`,
+    ],
+    ['unclosed quote', 'index.html', (n: number) => `<img alt="${'x'.repeat(n * 8)}`],
+    ['import clause without from', '_astro/a.mjs', (n: number) => `import${' '.repeat(n * 8)}x;`],
+    ['export clause without from', '_astro/b.mjs', (n: number) => `export${' a,'.repeat(n * 3)}`],
+    ['inline script', 'index.html', (n: number) => `<script>import${' '.repeat(n * 8)}x;</script>`],
+  ] as const)('stays fast on a long %s', (_name, path, make) => {
+    const time = (files: Record<string, string>) => {
+      const dir = dist(files);
+      const t = performance.now();
+      execFileSync(process.execPath, [SCRIPT, dir], { stdio: 'ignore', timeout: 5000 });
+      return performance.now() - t;
+    };
+    const idle = time({ [path]: make(1) });
+    const long = time({ [path]: make(12_500) });
     expect(long - idle).toBeLessThan(1000);
   });
 

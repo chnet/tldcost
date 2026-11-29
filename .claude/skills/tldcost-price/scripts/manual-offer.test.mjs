@@ -752,3 +752,96 @@ describe('values in the PR table and the issue form', () => {
     assert.equal(forms[0].fields.wert_richtig, 'unknown');
   });
 });
+
+describe('--delist reason is one plain line', () => {
+  const reading = () =>
+    Object.fromEntries(
+      Object.entries(
+        base({ register: '0,99', register_regular: undefined, promo: undefined, renew: null }),
+      ).filter(([, v]) => v !== undefined),
+    );
+  const withDelist = (delist) =>
+    buildManualOffer(reading(), { now: NOW, dataDir: fixture.dataDir, delist });
+  const ONE_LINE =
+    '--delist reason must be one line without line breaks, tabs or control characters';
+
+  it('refuses line breaks, tabs and control characters, so the reason cannot add table rows', async () => {
+    for (const bad of [
+      'ok\n| fake | row |\n## heading',
+      'ok\r\nnext',
+      'ok\rnext',
+      'ok\tnext',
+      'ok\u0000',
+      'ok\u001b[31m',
+      'ok\u001f',
+    ]) {
+      const r = await withDelist(bad);
+      assert.equal(r.ok, false, JSON.stringify(bad));
+      assert.deepEqual(r.errors, [ONE_LINE], JSON.stringify(bad));
+    }
+  });
+
+  for (const [name, ch] of [
+    ['DEL (U+007F)', '\u007f'],
+    ['line separator (U+2028)', '\u2028'],
+    ['paragraph separator (U+2029)', '\u2029'],
+  ]) {
+    it(`refuses ${name}, which some renderers show as a line break or hide`, async () => {
+      const r = await withDelist(`ok${ch}| fake | row |`);
+      assert.equal(r.ok, false);
+      assert.deepEqual(r.errors, [ONE_LINE]);
+    });
+  }
+
+  it('takes the characters next to the refused ones (U+0020, U+007E, U+00A0, U+2027, U+202A)', async () => {
+    const r = await withDelist('ok \u007e\u00a0\u2027\u202a end');
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
+  });
+
+  it('takes a plain line with punctuation, umlauts and the 200-character limit', async () => {
+    for (const good of ['TLD wird nicht mehr angeboten (Seite geprüft).', 'x'.repeat(200)]) {
+      const r = await withDelist(good);
+      assert.equal(r.ok, true, JSON.stringify(r.errors));
+      assert.equal(r.delisted.reason, good);
+    }
+    const long = await withDelist('x'.repeat(201));
+    assert.equal(long.ok, false);
+    assert.match(
+      long.errors[0],
+      /^--delist reason: at most 200 characters; it is public and checked for e-mail, IBAN, customer or invoice number$/,
+    );
+  });
+});
+
+describe('manual-offer CLI: argument errors', () => {
+  const cli = fileURLToPath(new URL('./manual-offer.mjs', import.meta.url));
+  const USAGE_LINE =
+    /usage: manual-offer\.mjs <reading\.json> \[--format json\|pr\|issue\] \[--write\] \[--human-checked\] \[--delist REASON\] \[--data-dir DIR\]/;
+  const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+
+  it('gives usage and exit 2, no stack trace, for every kind of bad option', () => {
+    for (const args of [
+      ['reading.json', '--delist'],
+      ['reading.json', '--data-dir'],
+      ['reading.json', '--format'],
+      ['reading.json', '--no-such-option'],
+      ['reading.json', '--write=yes'],
+      ['reading.json', '--human-checked=1'],
+    ]) {
+      const r = run(args);
+      assert.equal(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
+      assert.match(r.stderr, USAGE_LINE, args.join(' '));
+      assert.doesNotMatch(
+        r.stderr,
+        /\n\s+at |node:internal|TypeError|ERR_PARSE_ARGS/,
+        args.join(' '),
+      );
+      assert.equal(r.stdout, '');
+    }
+  });
+
+  it('names the option in the message', () => {
+    assert.match(run(['reading.json', '--delist']).stderr, /--delist/);
+    assert.match(run(['reading.json', '--no-such-option']).stderr, /--no-such-option/);
+  });
+});

@@ -67,6 +67,16 @@ const PERSONAL = [/@/, /\bIBAN\b/i, /kundennummer|customer (number|id)|rechnungs
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?Z$/;
 const DAY_MS = 86400000;
 /**
+ * true when the text has a line break, tab or other control character: U+0000 to U+001F, DEL
+ * (U+007F) and the Unicode line and paragraph separators U+2028 and U+2029, which some renderers
+ * show as a line break. A --delist reason is one plain line.
+ */
+const hasControl = (text) =>
+  [...text].some((c) => {
+    const code = c.charCodeAt(0);
+    return code < 0x20 || code === 0x7f || code === 0x2028 || code === 0x2029;
+  });
+/**
  * Price fields that a reading may turn from a known amount into null only with an explicit
  * `delist` reason: a forgotten null in a reading would otherwise erase the price without a gate hit
  * (the gate flags fees that turn unknown, not these fields).
@@ -139,10 +149,21 @@ export async function buildManualOffer(
     if (typeof delist !== 'string' || !delist.trim()) {
       return { ok: false, errors: ['--delist needs a reason, e.g. "TLD no longer offered"'] };
     }
+    // the reason goes into the pull request text: one line, so it cannot add table rows or headings
+    if (hasControl(delist)) {
+      return {
+        ok: false,
+        errors: [
+          '--delist reason must be one line without line breaks, tabs or control characters',
+        ],
+      };
+    }
     if (delist.length > 200 || personalData(delist)) {
       return {
         ok: false,
-        errors: ['--delist reason: at most 200 characters and no personal data (it is public)'],
+        errors: [
+          '--delist reason: at most 200 characters; it is public and checked for e-mail, IBAN, customer or invoice number',
+        ],
       };
     }
   }

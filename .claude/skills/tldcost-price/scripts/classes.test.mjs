@@ -18,6 +18,12 @@ const providers = readdirSync(join(REPO_ROOT, 'data', 'providers'))
 const listed = [...classes.automatic, ...classes.automatic_maintainer_only, ...classes.manual];
 const operator = new Set(classes.operator_adapter);
 
+/** The source rule covers hand entries; an operator adapter writes its own fixed source_url. */
+function storedSourceFindings(id, offer, rule) {
+  if (operator.has(id) && offer.evidence.method !== 'manual') return [];
+  return sourceUrlFindings(offer.evidence.source_url, rule);
+}
+
 describe('build check', () => {
   it('stops with a clear message when the build is missing', () => {
     assert.throws(() => assertBuilt(join(REPO_ROOT, 'no-such-dir')), /run "npm run validate"/);
@@ -25,7 +31,7 @@ describe('build check', () => {
 });
 
 describe('classes.json', () => {
-  it('pins the class lists (8 automatic, 3 maintainer only, 5 manual, 2 operator adapters)', () => {
+  it('pins the class lists (8 automatic, 3 maintainer only, 5 manual, 3 operator adapters)', () => {
     assert.deepEqual(classes.automatic, [
       'all-inkl',
       'checkdomain',
@@ -44,7 +50,7 @@ describe('classes.json', () => {
       'host-europe',
       'ionos',
     ]);
-    assert.deepEqual(classes.operator_adapter, ['aws-route53', 'ionos']);
+    assert.deepEqual(classes.operator_adapter, ['aws-route53', 'cloudflare', 'ionos']);
     for (const id of operator)
       assert.ok(classes.manual.includes(id), `${id}: operator adapter outside manual`);
   });
@@ -110,7 +116,7 @@ describe('classes.json', () => {
     }
   });
 
-  it('has an allowed source for every manual provider that covers all stored source_urls', () => {
+  it('has an allowed source for every manual provider that covers all stored hand entries', () => {
     assert.deepEqual(
       Object.keys(classes.sources).sort(),
       [...classes.manual, ...Object.keys(classes.csv_only)].sort(),
@@ -121,10 +127,41 @@ describe('classes.json', () => {
       assert.ok(rule.hosts.length > 0, `${id}: no allowed host`);
       const dir = join(REPO_ROOT, 'data', 'offers', id);
       for (const f of readdirSync(dir)) {
-        const url = readJson(join(dir, f)).evidence.source_url;
-        assert.deepEqual(sourceUrlFindings(url, rule), [], `${id}/${f}: ${url}`);
+        const offer = readJson(join(dir, f));
+        assert.deepEqual(
+          storedSourceFindings(id, offer, rule),
+          [],
+          `${id}/${f}: ${offer.evidence.source_url}`,
+        );
       }
     }
+  });
+
+  it('applies the source rule to hand entries only, not to offers of an operator adapter', () => {
+    const rule = sourceRule('cloudflare');
+    const offer = (method, url) => ({ evidence: { method, source_url: url } });
+    // written by the adapter: its fixed source (the API reference), not a hand-read page
+    const api = offer(
+      'api',
+      'https://developers.cloudflare.com/api/resources/registrar/methods/check/',
+    );
+    assert.deepEqual(storedSourceFindings('cloudflare', api, rule), []);
+    // a hand entry from a host outside the rule is refused
+    const foreign = offer(
+      'manual',
+      'https://developers.cloudflare.com/api/resources/registrar/methods/check/',
+    );
+    assert.match(
+      storedSourceFindings('cloudflare', foreign, rule).join(),
+      /not an allowed source of this provider/,
+    );
+    const allowed = offer('manual', 'https://www.cloudflare.com/domains/search?q=tldcostcheck77');
+    assert.deepEqual(storedSourceFindings('cloudflare', allowed, rule), []);
+    // outside the operator adapters every stored offer is checked, whatever its method
+    assert.match(
+      storedSourceFindings('dynadot', api, sourceRule('dynadot')).join(),
+      /not an allowed source of this provider/,
+    );
   });
 });
 

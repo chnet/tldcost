@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { amountInQuote, formatAmount, parseAmount, readJson } from './lib.mjs';
+import { REPO_ROOT, amountInQuote, formatAmount, parseAmount, readJson } from './lib.mjs';
 import {
   buildManualOffer,
   issueForms,
@@ -349,6 +349,69 @@ describe('operator adapter guard', () => {
       // a still hand-entered offer of the same provider passes the guard
       const manual = await buildManualOffer(r53('net'), opts);
       assert.equal(manual.ok, true, JSON.stringify(manual.errors));
+    } finally {
+      own.cleanup();
+    }
+  });
+});
+
+describe('operator adapter guard: Cloudflare', () => {
+  // the stored offers of the repository: .com as the adapter writes it, .ai as entered by hand
+  const stored = (tld) => readJson(join(REPO_ROOT, 'data', 'offers', 'cloudflare', `${tld}.json`));
+  const apiCom = () => {
+    const o = stored('com');
+    return {
+      ...o,
+      evidence: {
+        source_url: 'https://developers.cloudflare.com/api/resources/registrar/methods/check/',
+        source_endpoint:
+          'https://api.cloudflare.com/client/v4/accounts/:account_id/registrar/domain-check',
+        fetched_at: '2026-11-30T06:31:02Z',
+        method: 'api',
+        evidence_hash: `sha256:${'0'.repeat(64)}`,
+        confidence: 'medium',
+      },
+    };
+  };
+  const reading = (tld, over) => ({
+    provider: 'cloudflare',
+    tld,
+    source_url: 'https://www.cloudflare.com/domains/search?q=tldcostcheck77',
+    fetched_at: '2026-11-28T08:15:00Z',
+    currency: 'USD',
+    vat_included: null,
+    unit: 'year',
+    setup: null,
+    ...over,
+  });
+  it('refuses .com once the adapter has written it, and lets .ai (hand-entered) through', async () => {
+    const own = await makeData({ providers: ['cloudflare'], offers: [apiCom(), stored('ai')] });
+    try {
+      const opts = { now: NOW, dataDir: own.dataDir };
+      const com = await buildManualOffer(
+        reading('com', {
+          quote: '.com $11.17 Renews at $11.17/year',
+          register: '11.17',
+          renew: '11.17',
+        }),
+        opts,
+      );
+      assert.equal(com.ok, false);
+      assert.match(
+        com.errors[0],
+        /cloudflare\/com: operator adapter maintains this offer \(method api\); a manual entry would be overwritten in the next run/,
+      );
+      const ai = await buildManualOffer(
+        reading('ai', {
+          quote: '2-year minimum $160.00 Renews at $80.00/year',
+          register: '160.00',
+          renew: '80.00',
+          term_years: 2,
+          renewal_term_years: 1,
+        }),
+        opts,
+      );
+      assert.equal(ai.ok, true, JSON.stringify(ai.errors));
     } finally {
       own.cleanup();
     }

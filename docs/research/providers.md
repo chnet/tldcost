@@ -868,6 +868,7 @@ Open items:
     - § 8: „We may at our sole discretion terminate your user account or Suspend or terminate your use or access to the Service at any time, with or without notice for any reason or no reason at all.“
     - The same guide: „These same endpoints … can be used from scripts, backend services, CI pipelines, and agent-driven tools“. The agreement has no explicit ban on showing the prices.
   - Owner decision (2026-11-28): the remaining risk under these clauses is accepted, knowing that Cloudflare may terminate at any time (§ 8). No additional beta terms were shown when the token was created or on the first call.
+  - Price skill (`.claude/skills/tldcost-price/`): Cloudflare is an `operator_adapter` (subset of `manual`). Skill users never run the adapter, because it needs the project's token. A hand entry is refused for an offer the adapter has written (`method: "api"`) and stays possible for offers still entered by hand, such as .ai.
 
 | Field | Value | Evidence (quote) | Source | Retrieved |
 |---|---|---|---|---|

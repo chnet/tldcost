@@ -21,3 +21,4 @@ The skill instructions for Claude are in [SKILL.md](SKILL.md). These notes are f
   - Hand-read prices are allowed for the providers of the class `manual`, with a verbatim quote, the URL, the date and a maintainer review. For Amazon Route 53 only single price facts with a link to the source, no AWS text or layout (`docs/research/providers.md`, Amazon Route 53).
   - INWX, netcup and Porkbun stay maintainer-only until maintainers have recorded the terms check for automated access in `docs/research/providers.md`.
   - IONOS stays manual for the skill: the owner's acceptance of the IONOS terms risk covers the project's own adapter only.
+  - Cloudflare stays manual for the skill: the project's adapter needs the project's API token. Offers the adapter has written are refused for hand entry; `.ai` stays hand-read.

@@ -95,31 +95,57 @@ export async function runOffline({ provider, tlds, routes, dataDir, root = REPO_
   }
 }
 
+const USAGE =
+  'usage: class-a-offline.mjs --provider <id> --tlds a,b --routes <routes.json> [--data-dir DIR]';
+
 export async function main(argv) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      provider: { type: 'string' },
-      tlds: { type: 'string' },
-      routes: { type: 'string' },
-      'data-dir': { type: 'string' },
-    },
-  });
+  // bad usage, an unreadable routes file and a refused provider (class, csv_only) are exit 2, never
+  // a crash with exit 1, which means a gate violation
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: {
+        provider: { type: 'string' },
+        tlds: { type: 'string' },
+        routes: { type: 'string' },
+        'data-dir': { type: 'string' },
+      },
+    }));
+  } catch (err) {
+    console.error(`${err.message}\n${USAGE}`);
+    return 2;
+  }
   if (!values.provider || !values.tlds || !values.routes) {
+    console.error(USAGE);
+    return 2;
+  }
+  let routes;
+  try {
+    routes = readJson(resolve(values.routes));
+  } catch (err) {
     console.error(
-      'usage: class-a-offline.mjs --provider <id> --tlds a,b --routes <routes.json> [--data-dir DIR]',
+      `routes refused: ${values.routes}: not a readable JSON file (${err.code ?? err.name})`,
     );
     return 2;
   }
-  const { report, calls, exit } = await runOffline({
-    provider: values.provider,
-    tlds: values.tlds
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean),
-    routes: readJson(resolve(values.routes)),
-    dataDir: values['data-dir'] && resolve(values['data-dir']),
-  });
+  let run;
+  try {
+    run = await runOffline({
+      provider: values.provider,
+      tlds: values.tlds
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
+      routes,
+      dataDir: values['data-dir'] && resolve(values['data-dir']),
+    });
+  } catch (err) {
+    // the refusals of runOffline (class, csv_only); anything else is reported the same way
+    console.error(`refused: ${err.message}`);
+    return 2;
+  }
+  const { report, calls, exit } = run;
   for (const v of report.violations)
     console.error(`${v.kind.toUpperCase()} ${v.provider}/${v.tld}: ${v.reason}`);
   console.log(

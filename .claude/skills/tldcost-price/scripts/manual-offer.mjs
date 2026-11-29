@@ -599,29 +599,44 @@ export function issueForms(result) {
     });
 }
 
+const USAGE =
+  'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]';
+
 export async function main(argv) {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      format: { type: 'string', default: 'json' },
-      write: { type: 'boolean', default: false },
-      'human-checked': { type: 'boolean', default: false },
-      delist: { type: 'string' },
-      'data-dir': { type: 'string' },
-    },
-  });
+  // bad usage and an unreadable reading are exit 2 ("input refused"), never a crash with exit 1,
+  // which means validate-data findings
+  let values, positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        format: { type: 'string', default: 'json' },
+        write: { type: 'boolean', default: false },
+        'human-checked': { type: 'boolean', default: false },
+        delist: { type: 'string' },
+        'data-dir': { type: 'string' },
+      },
+    }));
+  } catch (err) {
+    console.error(`${err.message}\n${USAGE}`);
+    return 2;
+  }
   if (positionals.length !== 1 || !['json', 'pr', 'issue'].includes(values.format)) {
-    console.error(
-      'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]',
-    );
+    console.error(USAGE);
     return 2;
   }
   const opts = values['data-dir'] ? { dataDir: resolve(values['data-dir']) } : {};
-  const result = await buildManualOffer(JSON.parse(readFileSync(positionals[0], 'utf8')), {
-    ...opts,
-    delist: values.delist,
-  });
+  let reading;
+  try {
+    reading = JSON.parse(readFileSync(positionals[0], 'utf8'));
+  } catch (err) {
+    console.error(
+      `Reading refused:\n  - ${positionals[0]}: not a readable JSON file (${err.code ?? err.name})`,
+    );
+    return 2;
+  }
+  const result = await buildManualOffer(reading, { ...opts, delist: values.delist });
   if (!result.ok) {
     console.error(`Reading refused:\n  - ${result.errors.join('\n  - ')}`);
     return 2;

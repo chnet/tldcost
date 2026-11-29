@@ -12,6 +12,7 @@ import {
   buildManualOffer,
   issueForms,
   prRows,
+  show,
   sourceUrlFindings,
   validateOffer,
   writeOffer,
@@ -640,5 +641,114 @@ describe('known price to null only with --delist', () => {
         own?.cleanup();
         rmSync(dir, { recursive: true, force: true });
       });
+  });
+});
+
+describe('values in the PR table and the issue form', () => {
+  const offer = (over = {}) => ({
+    provider: 'host-europe',
+    tld: 'de',
+    currency: 'EUR',
+    vat_included: true,
+    price: { unit: 'month' },
+    evidence: { source_url: URL_HE, fetched_at: '2026-11-28T09:00:00Z' },
+    ...over,
+  });
+
+  it('prints amounts as money, recurring ones per month for a monthly price', () => {
+    assert.equal(show(offer(), 'price.year1', 99), '0.99 EUR brutto pro Monat');
+    assert.equal(show(offer(), 'price.renewal', 149), '1.49 EUR brutto pro Monat');
+    assert.equal(show(offer({ price: { unit: 'year' } }), 'price.year1', 1162), '11.62 EUR brutto');
+  });
+
+  it('prints one-off amounts and feature costs without "pro Monat"', () => {
+    assert.equal(show(offer(), 'price.setup', 0), '0.00 EUR brutto');
+    assert.equal(show(offer(), 'price.transfer_in', 500), '5.00 EUR brutto');
+    assert.equal(show(offer(), 'price.transfer_out', 500), '5.00 EUR brutto');
+    assert.equal(show(offer(), 'feature_costs.dnssec.price_cents', 100), '1.00 EUR brutto');
+  });
+
+  it('prints the term and other numbers that are not money as they are stored', () => {
+    assert.equal(show(offer(), 'price.term_years', 2), '2');
+    assert.equal(show(offer(), 'price.renewal_term_years', 1), '1');
+    assert.equal(show(offer(), 'vat_rate', 1900), '19 %');
+    assert.equal(show(offer(), 'contract.notice_period_days', 31), '31');
+    assert.equal(show(offer(), 'promo.max_per_customer', 1), '1');
+    assert.equal(show(offer(), 'price.term_years', null), 'unknown');
+  });
+
+  it('prints a feature cost with the unit of that feature', () => {
+    const feature_costs = {
+      dnssec: { unit: 'month' },
+      whois_privacy: { unit: 'year' },
+      ssl_free: { unit: 'once' },
+    };
+    const o = offer({ feature_costs });
+    assert.equal(show(o, 'feature_costs.dnssec.price_cents', 100), '1.00 EUR brutto pro Monat');
+    assert.equal(
+      show(o, 'feature_costs.whois_privacy.price_cents', 500),
+      '5.00 EUR brutto pro Jahr',
+    );
+    assert.equal(show(o, 'feature_costs.ssl_free.price_cents', 0), '0.00 EUR brutto einmalig');
+    assert.equal(show(o, 'feature_costs.api.price_cents', 100), '1.00 EUR brutto');
+  });
+
+  it('prints vat_rate as a percentage', () => {
+    assert.equal(show(offer(), 'vat_rate', 700), '7 %');
+    assert.equal(show(offer(), 'vat_rate', 1950), '19,5 %');
+    assert.equal(show(offer(), 'vat_rate', 0), '0 %');
+  });
+
+  it('adds "(n Jahre)" to a payment that covers more than one year', () => {
+    const o = offer({ price: { unit: 'year', term_years: 2, renewal_term_years: 2 } });
+    assert.equal(show(o, 'price.year1', 16000), '160.00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.year1_regular', 16000), '160.00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.renewal', 16000), '160.00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.setup', 0), '0.00 EUR brutto');
+    const one = offer({ price: { unit: 'year', term_years: 1 } });
+    assert.equal(show(one, 'price.year1', 8000), '80.00 EUR brutto');
+  });
+
+  it('shows a term change as numbers in the PR table and the issue form', () => {
+    // result.offer is the offer after the change: it already has the new term
+    const result = {
+      offer: offer({ price: { unit: 'year', term_years: 2 }, currency: 'USD', vat_included: null }),
+      change: {
+        fields: [
+          { path: 'price.term_years', from: 1, to: 2 },
+          { path: 'price.year1', from: 8000, to: 16000 },
+        ],
+      },
+      gate: [],
+    };
+    const rows = prRows(result).split('\n').slice(2);
+    assert.deepEqual(rows, [
+      `| host-europe | de | price.term_years | 1 | 2 | ${URL_HE} | 2026-11-28 |`,
+      `| host-europe | de | price.year1 | 80.00 USD ohne MwSt.-Angabe | 160.00 USD ohne MwSt.-Angabe (2 Jahre) | ${URL_HE} | 2026-11-28 |`,
+    ]);
+    const forms = issueForms(result);
+    assert.equal(forms[0].fields.wert_tabelle, '1');
+    assert.equal(forms[0].fields.wert_richtig, '2');
+  });
+
+  it('shows a price removed with --delist as "unknown" next to the old amount and term', () => {
+    const result = {
+      offer: offer({ price: { unit: 'year', renewal_term_years: 2 } }),
+      change: { fields: [{ path: 'price.renewal', from: 19800, to: null }] },
+      gate: [],
+      delisted: { fields: ['renewal'], reason: 'TLD no longer offered' },
+    };
+    const lines = prRows(result).split('\n');
+    assert.equal(
+      lines[2],
+      `| host-europe | de | price.renewal | 198.00 EUR brutto (2 Jahre) | unknown | ${URL_HE} | 2026-11-28 |`,
+    );
+    assert.equal(
+      lines.at(-1),
+      'Known price removed on purpose (--delist): price.renewal. Reason: TLD no longer offered',
+    );
+    const forms = issueForms(result);
+    assert.equal(forms[0].fields.wert_tabelle, '198.00 EUR brutto (2 Jahre)');
+    assert.equal(forms[0].fields.wert_richtig, 'unknown');
   });
 });

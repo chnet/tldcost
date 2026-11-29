@@ -504,12 +504,56 @@ export async function writeOffer(offer, { root = REPO_ROOT, dataDir = join(root,
 }
 
 const vatWord = (v) => (v === true ? 'brutto' : v === false ? 'netto' : 'ohne MwSt.-Angabe');
-const show = (offer, field, value) => {
-  if (typeof value !== 'number')
-    return value === null || value === undefined ? 'unknown' : String(value);
-  const month =
-    offer.price.unit === 'month' && field !== 'price.setup' && field !== 'price.transfer_in';
-  return `${formatAmount(value, offer.currency)} ${vatWord(offer.vat_included)}${month ? ' pro Monat' : ''}`;
+/** Recurring price fields: in the offer currency, per price.unit (year or month). */
+const RECURRING = new Set([
+  'price.year1',
+  'price.year1_regular',
+  'price.renewal',
+  'price.year2',
+  'price.year3',
+]);
+/** One-off price fields: in the offer currency, never per month. */
+const ONE_OFF = new Set(['price.setup', 'price.transfer_in', 'price.transfer_out']);
+const isMoney = (field) =>
+  RECURRING.has(field) || ONE_OFF.has(field) || /^feature_costs\.[^.]+\.price_cents$/.test(field);
+
+const FEATURE_COST = /^feature_costs\.([^.]+)\.price_cents$/;
+const UNIT_WORD = { month: ' pro Monat', year: ' pro Jahr', once: ' einmalig' };
+/** Years covered by one payment of a recurring field, from term_years / renewal_term_years. */
+const TERM_OF = {
+  'price.year1': 'term_years',
+  'price.year1_regular': 'term_years',
+  'price.renewal': 'renewal_term_years',
+};
+
+/**
+ * A changed value as the PR table and the issue form show it. Only amounts are money; vat_rate
+ * (basis points) is a percentage; every other number (term_years, renewal_term_years, contract
+ * months and days, max_per_customer) is printed as it is stored. `terms` gives term_years and
+ * renewal_term_years for the side shown (old or new value); a payment that covers more than one
+ * year gets "(n Jahre)".
+ */
+export const show = (offer, field, value, terms = offer.price) => {
+  if (value === null || value === undefined) return 'unknown';
+  if (typeof value !== 'number') return String(value);
+  if (field === 'vat_rate') return `${String(value / 100).replace('.', ',')} %`;
+  if (!isMoney(field)) return String(value);
+  const money = `${formatAmount(value, offer.currency)} ${vatWord(offer.vat_included)}`;
+  const feature = FEATURE_COST.exec(field);
+  if (feature) return `${money}${UNIT_WORD[offer.feature_costs?.[feature[1]]?.unit] ?? ''}`;
+  const month = offer.price.unit === 'month' && RECURRING.has(field);
+  const years = terms?.[TERM_OF[field]];
+  return `${money}${month ? ' pro Monat' : ''}${years > 1 ? ` (${years} Jahre)` : ''}`;
+};
+
+/** term_years and renewal_term_years before ('from') or after ('to') the change. */
+const termsAt = (result, side) => {
+  const t = { ...result.offer.price };
+  for (const f of result.change.fields) {
+    if (f.path === 'price.term_years' || f.path === 'price.renewal_term_years')
+      t[f.path.slice('price.'.length)] = f[side];
+  }
+  return t;
 };
 
 /** Rows for the "Data" table of the pull request template. */
@@ -520,7 +564,7 @@ export function prRows(result) {
     '| Provider | TLD | Field | Old | New | Source (`source_url`) | Checked on |\n|---|---|---|---|---|---|---|';
   const rows = change.fields.map(
     (f) =>
-      `| ${offer.provider} | ${offer.tld} | ${f.path} | ${show(offer, f.path, f.from)} | ${show(offer, f.path, f.to)} | ${offer.evidence.source_url} | ${day} |`,
+      `| ${offer.provider} | ${offer.tld} | ${f.path} | ${show(offer, f.path, f.from, termsAt(result, 'from'))} | ${show(offer, f.path, f.to, termsAt(result, 'to'))} | ${offer.evidence.source_url} | ${day} |`,
   );
   const gate = result.gate.length
     ? `\n\nNeeds a human check (30 % rule of the scraper gate):\n${result.gate.map((g) => `- ${g}`).join('\n')}`
@@ -545,8 +589,8 @@ export function issueForms(result) {
         anbieter: offer.provider,
         tld: offer.tld,
         feld: f.path,
-        wert_tabelle: show(offer, f.path, f.from),
-        wert_richtig: show(offer, f.path, f.to),
+        wert_tabelle: show(offer, f.path, f.from, termsAt(result, 'from')),
+        wert_richtig: show(offer, f.path, f.to, termsAt(result, 'to')),
         quelle: offer.evidence.source_url,
         geprueft_am: offer.evidence.fetched_at.slice(0, 10),
       };

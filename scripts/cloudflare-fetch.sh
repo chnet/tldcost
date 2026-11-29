@@ -48,8 +48,8 @@ user_agent='tldcost-bot (+https://tldcost.io/methodik/)'
 # {"unexpected_type": "<type>"}, so no other response content reaches the file. The free texts
 # (errors[].message and reason) are cut to 200 characters; a free text with an "@" (an e-mail
 # address, for example) becomes {"redacted": "contains an at sign"} instead, so only that entry is
-# affected. The scraper fails closed on every such marker. A response that is not one JSON object
-# gives null.
+# affected. The scraper fails closed on every such marker in a field it decides on; the free texts
+# appear only in failure messages. A response that is not one JSON object gives null.
 # shellcheck disable=SC2016 # $name is a jq variable
 reduce='def leaf: if type == "object" or type == "array" then {unexpected_type: type} else . end;
   def text: if type == "string"

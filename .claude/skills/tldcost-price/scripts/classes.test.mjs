@@ -24,6 +24,55 @@ function storedSourceFindings(id, offer, rule) {
   return sourceUrlFindings(offer.evidence.source_url, rule);
 }
 
+/** Every stored offer of every provider, as [provider id, file name, offer]. */
+const storedOffers = () =>
+  readdirSync(join(REPO_ROOT, 'data', 'offers')).flatMap((id) =>
+    readdirSync(join(REPO_ROOT, 'data', 'offers', id)).map((f) => [
+      id,
+      f,
+      readJson(join(REPO_ROOT, 'data', 'offers', id, f)),
+    ]),
+  );
+
+/**
+ * Source findings of stored offers: every offer of the manual class and of the csv_only route, and
+ * every hand entry (evidence.method "manual") of any provider, so a hand entry outside these classes
+ * needs a sources entry as well. `offers` are [provider id, file name, offer].
+ */
+function storedSourcesFindings(offers) {
+  const checked = (id, offer) =>
+    classes.manual.includes(id) || id in classes.csv_only || offer.evidence.method === 'manual';
+  return offers
+    .filter(([id, , offer]) => checked(id, offer))
+    .flatMap(([id, f, offer]) =>
+      storedSourceFindings(id, offer, sourceRule(id)).map((x) => `${id}/${f}: ${x}`),
+    );
+}
+
+/**
+ * Differences between classes.json `keep_unknown` and the `KEEP_UNKNOWN` set that a project adapter
+ * exports (imported from the build, not read from its source). A provider without an adapter in
+ * the build is skipped: then providers.md is the pin. `adapterIds` are the ids of ADAPTERS, `load`
+ * imports a module of the repository (repoModule).
+ */
+async function adapterKeepUnknownFindings(keepUnknown, adapterIds, load) {
+  const out = [];
+  for (const [id, tlds] of Object.entries(keepUnknown)) {
+    if (!adapterIds.has(id)) continue;
+    const { KEEP_UNKNOWN } = await load(`scraper/dist/adapters/${id}.js`);
+    if (!(KEEP_UNKNOWN instanceof Set)) {
+      out.push(`${id}: the adapter does not export KEEP_UNKNOWN`);
+      continue;
+    }
+    const adapter = [...KEEP_UNKNOWN].sort();
+    const listed = [...tlds].sort();
+    if (adapter.join() !== listed.join()) {
+      out.push(`${id}: adapter KEEP_UNKNOWN [${adapter}] differs from keep_unknown [${listed}]`);
+    }
+  }
+  return out;
+}
+
 describe('build check', () => {
   it('stops with a clear message when the build is missing', () => {
     assert.throws(() => assertBuilt(join(REPO_ROOT, 'no-such-dir')), /run "npm run validate"/);
@@ -116,25 +165,138 @@ describe('classes.json', () => {
     }
   });
 
-  it('has an allowed source for every manual provider that covers all stored hand entries', () => {
-    assert.deepEqual(
-      Object.keys(classes.sources).sort(),
-      [...classes.manual, ...Object.keys(classes.csv_only)].sort(),
+  it('pins the offers kept unknown by an owner decision against the data, providers.md and the adapter', async () => {
+    assert.deepEqual(classes.keep_unknown, { 'aws-route53': ['ai'] });
+    const kept = new Set(
+      Object.entries(classes.keep_unknown).flatMap(([id, tlds]) => tlds.map((t) => `${id}/${t}`)),
     );
-    // the manual route of a csv_only provider: its stored source_urls are allowed sources too
-    for (const id of [...classes.manual, ...Object.keys(classes.csv_only)]) {
-      const rule = sourceRule(id);
-      assert.ok(rule.hosts.length > 0, `${id}: no allowed host`);
-      const dir = join(REPO_ROOT, 'data', 'offers', id);
-      for (const f of readdirSync(dir)) {
-        const offer = readJson(join(dir, f));
-        assert.deepEqual(
-          storedSourceFindings(id, offer, rule),
-          [],
-          `${id}/${f}: ${offer.evidence.source_url}`,
+    const noPrice = (o) =>
+      ['setup', 'year1', 'renewal', 'transfer_in'].every((f) => (o.price[f] ?? null) === null);
+    // every listed offer is hand-entered, confidence low and without any price
+    for (const key of kept) {
+      const o = readJson(join(REPO_ROOT, 'data', 'offers', `${key}.json`));
+      assert.equal(o.evidence.method, 'manual', key);
+      assert.equal(o.evidence.confidence, 'low', key);
+      assert.ok(noPrice(o), `${key}: has a price`);
+    }
+    // and the other way round: a hand-entered offer without any price is listed, in any class
+    for (const [id, , o] of storedOffers()) {
+      if (o.evidence.method === 'manual' && noPrice(o)) {
+        assert.ok(kept.has(`${id}/${o.tld}`), `${id}/${o.tld}: no price, not in keep_unknown`);
+      }
+    }
+    // the owner decision is recorded in the provider's section of providers.md
+    const md = readFileSync(join(REPO_ROOT, 'docs', 'research', 'providers.md'), 'utf8');
+    for (const [id, tlds] of Object.entries(classes.keep_unknown)) {
+      const start = md.indexOf(`(\`${id}\`)\n`);
+      assert.ok(start >= 0, `${id}: no section in providers.md`);
+      const next = md.indexOf('\n## ', start);
+      const section = md.slice(start, next < 0 ? undefined : next);
+      for (const t of tlds) {
+        assert.ok(
+          section.includes(
+            `- **.${t}: angeboten, Werte nicht von Hand bestätigt (k. A.)** (owner decision `,
+          ),
+          `${id}/${t}: owner decision missing in providers.md`,
         );
       }
     }
+    // a project adapter keeps exactly the same TLDs unknown (its exported KEEP_UNKNOWN); without an
+    // adapter in the build (Route 53 before its adapter is merged) providers.md is the pin
+    const { ADAPTERS } = await repoModule('scraper/dist/adapters/index.js');
+    const ids = new Set(ADAPTERS.map((a) => a.id));
+    assert.deepEqual(await adapterKeepUnknownFindings(classes.keep_unknown, ids, repoModule), []);
+  });
+
+  it('compares keep_unknown with the KEEP_UNKNOWN that an adapter exports, and skips a provider without one', async () => {
+    const keep = { 'aws-route53': ['ai'] };
+    const loads = [];
+    const loader = (exported) => async (rel) => {
+      loads.push(rel);
+      return exported;
+    };
+    // no adapter for the provider in the build: nothing is imported, no finding
+    assert.deepEqual(await adapterKeepUnknownFindings(keep, new Set(['inwx']), loader({})), []);
+    assert.deepEqual(loads, []);
+    // an adapter that keeps the same TLDs unknown
+    const same = loader({ KEEP_UNKNOWN: new Set(['ai']) });
+    assert.deepEqual(await adapterKeepUnknownFindings(keep, new Set(['aws-route53']), same), []);
+    assert.deepEqual(loads, ['scraper/dist/adapters/aws-route53.js']);
+    // an adapter that keeps other TLDs unknown, or does not export the set
+    const more = loader({ KEEP_UNKNOWN: new Set(['ai', 'io']) });
+    assert.deepEqual(await adapterKeepUnknownFindings(keep, new Set(['aws-route53']), more), [
+      'aws-route53: adapter KEEP_UNKNOWN [ai,io] differs from keep_unknown [ai]',
+    ]);
+    const fewer = loader({ KEEP_UNKNOWN: new Set() });
+    assert.deepEqual(await adapterKeepUnknownFindings(keep, new Set(['aws-route53']), fewer), [
+      'aws-route53: adapter KEEP_UNKNOWN [] differs from keep_unknown [ai]',
+    ]);
+    for (const exported of [{}, { KEEP_UNKNOWN: ['ai'] }]) {
+      assert.deepEqual(
+        await adapterKeepUnknownFindings(keep, new Set(['aws-route53']), loader(exported)),
+        ['aws-route53: the adapter does not export KEEP_UNKNOWN'],
+      );
+    }
+  });
+
+  it('has an allowed source for every manual provider that covers all stored hand entries', () => {
+    // the manual class, the manual route of csv_only, and a provider of another class with a stored
+    // hand entry (Porkbun .ai, entered by hand before the skill existed)
+    assert.deepEqual(
+      Object.keys(classes.sources).sort(),
+      [...classes.manual, ...Object.keys(classes.csv_only), 'porkbun'].sort(),
+    );
+    for (const id of Object.keys(classes.sources)) {
+      assert.ok(sourceRule(id).hosts.length > 0, `${id}: no allowed host`);
+    }
+    assert.deepEqual(storedSourcesFindings(storedOffers()), []);
+    assert.ok(
+      storedOffers().some(([id, , o]) => id === 'porkbun' && o.evidence.method === 'manual'),
+    );
+    // no sources entry without a reason: each extra provider has a stored hand entry
+    for (const id of Object.keys(classes.sources)) {
+      if (classes.manual.includes(id) || id in classes.csv_only) continue;
+      assert.ok(
+        storedOffers().some(([p, , o]) => p === id && o.evidence.method === 'manual'),
+        `${id}: sources entry without a stored hand entry`,
+      );
+    }
+  });
+
+  it('checks a hand entry of a provider outside the manual class against its sources entry', () => {
+    // Porkbun stays automatic_maintainer_only: the entry only pins stored hand entries, the skill
+    // still refuses a reading for Porkbun
+    assert.ok(classes.automatic_maintainer_only.includes('porkbun'));
+    const hand = (url) => ({ evidence: { method: 'manual', source_url: url } });
+    assert.deepEqual(
+      storedSourceFindings('porkbun', hand('https://porkbun.com/tld/ai'), sourceRule('porkbun')),
+      [],
+    );
+    assert.match(
+      storedSourceFindings(
+        'porkbun',
+        hand('https://example.com/tld/ai'),
+        sourceRule('porkbun'),
+      ).join(),
+      /not an allowed source of this provider \(porkbun\.com\)/,
+    );
+    // a provider without a sources entry: every hand entry is refused (fail closed)
+    assert.match(
+      storedSourceFindings('netcup', hand('https://www.netcup.de/'), sourceRule('netcup')).join(),
+      /not an allowed source of this provider \(none listed\)/,
+    );
+    // the stored-offer check takes hand entries of every class, and offers of an automatic adapter
+    // only by their method
+    const scraped = { evidence: { method: 'scrape', source_url: 'https://www.netcup.de/' } };
+    assert.deepEqual(
+      storedSourcesFindings([
+        ['porkbun', 'ai.json', hand('https://example.com/tld/ai')],
+        ['netcup', 'de.json', hand('https://www.netcup.de/')],
+        ['netcup', 'com.json', scraped],
+        ['porkbun', 'de.json', hand('https://porkbun.com/tld/de')],
+      ]).map((x) => x.split(':')[0]),
+      ['porkbun/ai.json', 'netcup/de.json'],
+    );
   });
 
   it('applies the source rule to hand entries only, not to offers of an operator adapter', () => {

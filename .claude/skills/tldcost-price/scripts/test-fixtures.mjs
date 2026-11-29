@@ -132,6 +132,36 @@ export const operatorOffer = (tld, method) => ({
   provider_verified: false,
 });
 
+/**
+ * An offer kept unknown by an owner decision (classes.json keep_unknown): offered, no price confirmed
+ * by hand, confidence low (test values in the shape of Route 53 .ai, not live data).
+ */
+export const unknownOffer = (tld) => ({
+  schema_version: 2,
+  provider: 'aws-route53',
+  tld,
+  currency: 'USD',
+  vat_included: false,
+  price: {
+    unit: 'year',
+    setup: null,
+    year1: null,
+    renewal: null,
+    transfer_in: null,
+    transfer_out: null,
+    icann_fee_included: null,
+  },
+  promo: null,
+  evidence: {
+    source_url:
+      'https://d32ze2gidvkk54.cloudfront.net/Amazon_Route_53_Domain_Registration_Pricing_20140731.pdf',
+    fetched_at: '2026-11-15T09:00:00Z',
+    method: 'manual',
+    confidence: 'low',
+  },
+  provider_verified: false,
+});
+
 /** A stored INWX offer: EUR net per year, as the weekly update writes it (test values). */
 export const inwxOffer = (tld, price = {}, over = {}) => ({
   schema_version: 2,

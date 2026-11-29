@@ -16,7 +16,13 @@ import {
   validateOffer,
   writeOffer,
 } from './manual-offer.mjs';
-import { assertBuilt, makeData, manualOffer, operatorOffer } from './test-fixtures.mjs';
+import {
+  assertBuilt,
+  makeData,
+  manualOffer,
+  operatorOffer,
+  unknownOffer,
+} from './test-fixtures.mjs';
 
 assertBuilt();
 
@@ -418,6 +424,71 @@ describe('operator adapter guard: Cloudflare', () => {
   });
 });
 
+describe('keep_unknown guard (owner decision: offered, no price confirmed by hand)', () => {
+  const r53 = (tld, over = {}) => ({
+    provider: 'aws-route53',
+    tld,
+    source_url:
+      'https://d32ze2gidvkk54.cloudfront.net/Amazon_Route_53_Domain_Registration_Pricing_20140731.pdf',
+    fetched_at: '2026-11-20T08:15:00Z',
+    quote: `.${tld} Registration 100.00 Renewal 100.00 (USD)`,
+    currency: 'USD',
+    vat_included: false,
+    unit: 'year',
+    register: '100.00',
+    renew: '100.00',
+    ...over,
+  });
+  let own;
+  before(async () => {
+    own = await makeData({
+      providers: ['aws-route53'],
+      offers: [unknownOffer('ai'), operatorOffer('com', 'manual')],
+    });
+  });
+  after(() => own?.cleanup());
+  const KEPT = /^aws-route53\/ai: kept unknown by an owner decision \(classes\.json keep_unknown/;
+
+  it('refuses every reading for the offer, whatever its confidence', async () => {
+    const opts = { now: NOW, dataDir: own.dataDir };
+    // no confidence given: the default would silently lift the stored low to medium
+    for (const over of [{}, { confidence: 'low' }, { confidence: 'medium' }]) {
+      const r = await buildManualOffer(r53('ai', over), opts);
+      assert.equal(r.ok, false, JSON.stringify(over));
+      assert.equal(r.errors.length, 1);
+      assert.match(r.errors[0], KEPT);
+    }
+  });
+
+  it('applies per TLD: another offer of the same provider is still read', async () => {
+    const r = await buildManualOffer(r53('com'), { now: NOW, dataDir: own.dataDir });
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
+  });
+
+  it('CLI: exit 2, and --write leaves the stored offer unchanged (confidence low)', () => {
+    const cli = fileURLToPath(new URL('./manual-offer.mjs', import.meta.url));
+    const file = join(own.dataDir, 'offers', 'aws-route53', 'ai.json');
+    const before = readJson(file);
+    const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-cli-'));
+    try {
+      const reading = join(dir, 'reading.json');
+      writeFileSync(reading, JSON.stringify(r53('ai')));
+      const r = spawnSync(
+        process.execPath,
+        [cli, reading, '--data-dir', own.dataDir, '--write', '--human-checked'],
+        { encoding: 'utf8' },
+      );
+      assert.equal(r.status, 2, r.stderr);
+      assert.match(r.stderr, /Reading refused:\n {2}- aws-route53\/ai: kept unknown/);
+      assert.equal(r.stdout, '');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    assert.deepEqual(readJson(file), before);
+    assert.equal(readJson(file).evidence.confidence, 'low');
+  });
+});
+
 describe('manual-offer CLI', () => {
   const cli = fileURLToPath(new URL('./manual-offer.mjs', import.meta.url));
   const runCli = (reading, args = []) => {
@@ -450,5 +521,124 @@ describe('manual-offer CLI', () => {
     const r = runCli(past({ provider: 'strato' }));
     assert.equal(r.status, 2);
     assert.match(r.stderr, /Reading refused/);
+  });
+});
+
+describe('known price to null only with --delist', () => {
+  // the stored test offer has year1 8, year1_regular 99 and renewal 99
+  const noPromo = (over) =>
+    base({ register: '0,99', register_regular: undefined, promo: undefined, ...over });
+  const clean = (r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));
+  const withDelist = (r, delist) =>
+    buildManualOffer(clean(r), { now: NOW, dataDir: fixture.dataDir, delist });
+
+  it('refuses a null renew or register for a stored known price, one error per field', async () => {
+    const renew = await build(clean(noPromo({ renew: null })));
+    assert.equal(renew.ok, false);
+    assert.deepEqual(renew.errors, [
+      'price.renewal 99 -> null: a known price would become unknown; enter the amount shown, or give --delist <reason> if the page no longer shows it',
+    ]);
+    // a null register without register_regular sets both first-year fields to null
+    const reg = await build(clean(noPromo({ register: null })));
+    assert.equal(reg.ok, false);
+    assert.deepEqual(
+      reg.errors.map((e) => e.split(':')[0]),
+      ['price.year1 8 -> null', 'price.year1_regular 99 -> null'],
+    );
+    const regular = await build(clean(base({ register_regular: null, promo: undefined })));
+    assert.equal(regular.ok, false);
+    assert.ok(regular.errors.some((e) => e.startsWith('price.year1_regular 99 -> null')));
+  });
+
+  it('takes the null with a reason, warns, and shows the reason in the pull request rows', async () => {
+    const r = await withDelist(noPromo({ register: null, renew: null }), 'TLD no longer offered');
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
+    assert.equal(r.offer.price.year1, null);
+    assert.equal(r.offer.price.renewal, null);
+    assert.deepEqual(r.delisted, {
+      fields: ['year1', 'year1_regular', 'renewal'],
+      reason: 'TLD no longer offered',
+    });
+    assert.ok(
+      r.warnings.includes('price.renewal removed on purpose (--delist): TLD no longer offered'),
+    );
+    assert.match(
+      prRows(r),
+      /Known price removed on purpose \(--delist\): price\.year1, price\.year1_regular, price\.renewal\. Reason: TLD no longer offered$/,
+    );
+  });
+
+  it('refuses --delist without a reason, with personal data, or when nothing becomes null', async () => {
+    for (const bad of ['', '   ', 'mail to a@b.example']) {
+      const r = await withDelist(noPromo({ renew: null }), bad);
+      assert.equal(r.ok, false, bad);
+      assert.match(r.errors[0], /^--delist/);
+    }
+    const none = await withDelist(noPromo({ renew: '0,99' }), 'TLD no longer offered');
+    assert.equal(none.ok, false);
+    assert.match(none.errors[0], /^--delist given, but no known year1, year1_regular, renewal/);
+  });
+
+  it('leaves amounts and an already unknown field alone (no flag needed)', async () => {
+    const amounts = await build(clean(noPromo({})));
+    assert.equal(amounts.ok, true, JSON.stringify(amounts.errors));
+    assert.equal(amounts.delisted, null);
+    // a field that is unknown in the stored offer may stay null
+    const own = await makeData({
+      providers: ['host-europe'],
+      offers: [{ ...manualOffer(), price: { ...manualOffer().price, renewal: null } }],
+    });
+    try {
+      const r = await buildManualOffer(clean(noPromo({ renew: null })), {
+        now: NOW,
+        dataDir: own.dataDir,
+      });
+      assert.equal(r.ok, true, JSON.stringify(r.errors));
+      assert.equal(r.delisted, null);
+    } finally {
+      own.cleanup();
+    }
+  });
+
+  it('CLI: exit 2 and nothing written without --delist; with it the null is written', () => {
+    const cli = fileURLToPath(new URL('./manual-offer.mjs', import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-cli-'));
+    const run = (args) =>
+      spawnSync(process.execPath, [cli, join(dir, 'reading.json'), ...args], {
+        encoding: 'utf8',
+      });
+    let own;
+    return makeData({ providers: ['host-europe'], offers: [manualOffer()] })
+      .then((d) => {
+        own = d;
+        const file = join(own.dataDir, 'offers', 'host-europe', 'de.json');
+        const stored = readJson(file);
+        writeFileSync(join(dir, 'reading.json'), JSON.stringify(clean(noPromo({ renew: null }))));
+        const refused = run(['--data-dir', own.dataDir, '--write', '--human-checked']);
+        assert.equal(refused.status, 2, refused.stderr);
+        assert.match(refused.stderr, /Reading refused:\n {2}- price\.renewal 99 -> null/);
+        assert.deepEqual(readJson(file), stored);
+        // fetched_at must be recent for the CLI (no NOW there): today minus one hour
+        const fresh = new Date(Date.now() - 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+        writeFileSync(
+          join(dir, 'reading.json'),
+          JSON.stringify(clean(noPromo({ renew: null, fetched_at: fresh }))),
+        );
+        const taken = run([
+          '--data-dir',
+          own.dataDir,
+          '--write',
+          '--human-checked',
+          '--delist',
+          'TLD no longer offered',
+        ]);
+        assert.equal(taken.status, 0, taken.stderr);
+        assert.match(taken.stderr, /warning: price\.renewal removed on purpose \(--delist\)/);
+        assert.equal(readJson(file).price.renewal, null);
+      })
+      .finally(() => {
+        own?.cleanup();
+        rmSync(dir, { recursive: true, force: true });
+      });
   });
 });

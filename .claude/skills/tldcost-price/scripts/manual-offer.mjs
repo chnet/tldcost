@@ -5,13 +5,15 @@
 // request: the person reads the page in their own browser; this script only formats and checks.
 //
 //   node .claude/skills/tldcost-price/scripts/manual-offer.mjs <reading.json>
-//        [--format json|pr|issue] [--write] [--human-checked] [--data-dir DIR]
+//        [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]
 //
 // Reuses the repository code, never a copy: mergeOffer, gate, unknownFees, compareOffer,
 // historyChange and formatJson (scraper/dist/run.js), validateDir (scripts/validate-data.mjs).
 // --write changes data/offers/<provider>/<tld>.json and data/history/<provider>/<tld>.json, only
 // when validate-data has no findings and the gate has no hits (or --human-checked is given after a
 // person compared every hit with the source).
+// A reading that turns a known first-year or renewal price into null (unknown) is refused unless
+// --delist gives the reason (for example: the page no longer offers the TLD).
 // Exit 0 = ok, 1 = validate-data findings, 2 = input refused, 3 = gate hits (human check needed).
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,6 +25,7 @@ import {
   amountInQuote,
   csvOnlyRule,
   formatAmount,
+  keepUnknown,
   parseAmount,
   providerClass,
   readJson,
@@ -63,6 +66,12 @@ const COUPON_QUERY = /(coupon|voucher|gutschein|promo_?code|rabattcode)/i;
 const PERSONAL = [/@/, /\bIBAN\b/i, /kundennummer|customer (number|id)|rechnungsnummer|invoice/i];
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?Z$/;
 const DAY_MS = 86400000;
+/**
+ * Price fields that a reading may turn from a known amount into null only with an explicit
+ * `delist` reason: a forgotten null in a reading would otherwise erase the price without a gate hit
+ * (the gate flags fees that turn unknown, not these fields).
+ */
+export const DELIST_FIELDS = ['year1', 'year1_regular', 'renewal'];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -116,15 +125,27 @@ export function sourceUrlFindings(url, rule) {
 
 /**
  * Builds the offer from a reading. Returns { ok: false, errors } or { ok: true, offer, existing,
- * change, gate, warnings, file }. Nothing is written.
+ * change, gate, warnings, file, delisted }. Nothing is written. `delist` is the reason given with
+ * --delist; without it a known year1, year1_regular or renewal never becomes null.
  */
 export async function buildManualOffer(
   reading,
-  { root = REPO_ROOT, dataDir = join(root, 'data'), now = new Date() } = {},
+  { root = REPO_ROOT, dataDir = join(root, 'data'), now = new Date(), delist } = {},
 ) {
   const errors = [];
   const warnings = [];
   if (!isObject(reading)) return { ok: false, errors: ['the reading must be a JSON object'] };
+  if (delist !== undefined) {
+    if (typeof delist !== 'string' || !delist.trim()) {
+      return { ok: false, errors: ['--delist needs a reason, e.g. "TLD no longer offered"'] };
+    }
+    if (delist.length > 200 || personalData(delist)) {
+      return {
+        ok: false,
+        errors: ['--delist reason: at most 200 characters and no personal data (it is public)'],
+      };
+    }
+  }
   for (const k of Object.keys(reading)) {
     if (!READING_KEYS.has(k))
       errors.push(`unknown key "${k}" (allowed: ${[...READING_KEYS].join(', ')})`);
@@ -165,6 +186,16 @@ export async function buildManualOffer(
       ok: false,
       errors: [
         `${provider}: class ${cls}; only providers of the class "manual" are entered by hand`,
+      ],
+    };
+  }
+  // owner decision: offered, but no price confirmed by hand. No reading is used, whatever its
+  // confidence: it would fill the prices and lift the stored confidence low to medium
+  if (keepUnknown(provider).includes(tld)) {
+    return {
+      ok: false,
+      errors: [
+        `${provider}/${tld}: kept unknown by an owner decision (classes.json keep_unknown, docs/research/providers.md); a reading is not used`,
       ],
     };
   }
@@ -376,6 +407,30 @@ export async function buildManualOffer(
   };
   const offer = mergeOffer(provider, existing, scraped);
   if (reading.vat_rate_bp !== undefined) offer.vat_rate = reading.vat_rate_bp;
+  // a known first-year or renewal price becomes unknown only on purpose (--delist with a reason)
+  const delisted = DELIST_FIELDS.filter(
+    (f) => typeof existing?.price?.[f] === 'number' && offer.price[f] === null,
+  );
+  if (delisted.length && delist === undefined) {
+    return {
+      ok: false,
+      errors: delisted.map(
+        (f) =>
+          `price.${f} ${existing.price[f]} -> null: a known price would become unknown; enter the amount shown, or give --delist <reason> if the page no longer shows it`,
+      ),
+    };
+  }
+  if (delist !== undefined && !delisted.length) {
+    return {
+      ok: false,
+      errors: [
+        `--delist given, but no known ${DELIST_FIELDS.join(', ')} becomes null: leave it out`,
+      ],
+    };
+  }
+  for (const f of delisted) {
+    warnings.push(`price.${f} removed on purpose (--delist): ${delist}`);
+  }
   if (existing && offer.foreign_market === undefined && existing.foreign_market) {
     warnings.push(
       'the stored offer had foreign_market; a manual reading of the German page removes it',
@@ -390,6 +445,7 @@ export async function buildManualOffer(
     gate: hits,
     warnings,
     file: join('data', 'offers', provider, `${tld}.json`),
+    delisted: delisted.length ? { fields: delisted, reason: delist } : null,
   };
 }
 
@@ -469,10 +525,13 @@ export function prRows(result) {
   const gate = result.gate.length
     ? `\n\nNeeds a human check (30 % rule of the scraper gate):\n${result.gate.map((g) => `- ${g}`).join('\n')}`
     : '';
+  const delisted = result.delisted
+    ? `\n\nKnown price removed on purpose (--delist): ${result.delisted.fields.map((f) => `price.${f}`).join(', ')}. Reason: ${result.delisted.reason}`
+    : '';
   const none = rows.length
     ? ''
     : `\n| ${offer.provider} | ${offer.tld} | (no price change, evidence refreshed) | | | ${offer.evidence.source_url} | ${day} |`;
-  return `${head}${rows.length ? `\n${rows.join('\n')}` : none}${gate}`;
+  return `${head}${rows.length ? `\n${rows.join('\n')}` : none}${gate}${delisted}`;
 }
 
 /** One "Price or detail wrong" issue form per changed price field (the form takes one field). */
@@ -504,17 +563,21 @@ export async function main(argv) {
       format: { type: 'string', default: 'json' },
       write: { type: 'boolean', default: false },
       'human-checked': { type: 'boolean', default: false },
+      delist: { type: 'string' },
       'data-dir': { type: 'string' },
     },
   });
   if (positionals.length !== 1 || !['json', 'pr', 'issue'].includes(values.format)) {
     console.error(
-      'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--data-dir DIR]',
+      'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]',
     );
     return 2;
   }
   const opts = values['data-dir'] ? { dataDir: resolve(values['data-dir']) } : {};
-  const result = await buildManualOffer(JSON.parse(readFileSync(positionals[0], 'utf8')), opts);
+  const result = await buildManualOffer(JSON.parse(readFileSync(positionals[0], 'utf8')), {
+    ...opts,
+    delist: values.delist,
+  });
   if (!result.ok) {
     console.error(`Reading refused:\n  - ${result.errors.join('\n  - ')}`);
     return 2;
@@ -526,9 +589,9 @@ export async function main(argv) {
   if (values.format === 'pr') console.log(prRows(result));
   else if (values.format === 'issue') console.log(JSON.stringify(issueForms(result), null, 2));
   else {
-    const { offer, change, gate, warnings, file } = result;
+    const { offer, change, gate, warnings, file, delisted } = result;
     console.log(
-      JSON.stringify({ file, offer, change, gate, warnings, findings, history }, null, 2),
+      JSON.stringify({ file, offer, change, gate, warnings, delisted, findings, history }, null, 2),
     );
   }
   if (findings.length) return 1;

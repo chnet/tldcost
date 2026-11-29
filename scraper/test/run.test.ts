@@ -122,6 +122,7 @@ describe('ADAPTERS', () => {
       expect.arrayContaining([
         'all-inkl',
         'checkdomain',
+        'cloudflare',
         'domainfactory',
         'hetzner',
         'inwx',

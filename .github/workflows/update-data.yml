@@ -2,7 +2,24 @@
 # and a passing gate it pushes branch data/update-<date> (GITHUB_TOKEN, contents: write; main stays
 # protected) and creates/updates the issue "Datenupdate <date>: …" with the report and a compare link. A
 # person opens the PR from that link, so CI runs normally. A failing gate pushes nothing; the issue
-# carries the reasons. Logic and tests: scripts/update-data-report.mjs. No secrets, no AWS.
+# carries the reasons. Logic and tests: scripts/update-data-report.mjs. No AWS.
+#
+# Cloudflare (owner decision and token test 2026-11-28): the Registrar API prices single domain
+# names only (domain-check). The job cloudflare-fetch runs scripts/cloudflare-fetch.sh (bash, curl,
+# jq; no npm, no third-party action besides checkout and upload) with an API token that may only
+# read ("Registrar Domains: Read") and the ID of its account. It checks one random name per stored
+# Cloudflare offer, checks the responses for both values, and hands the update job an artifact with
+# only the fields the scraper reads and the sha256 of each response (no raw response leaves the
+# job; the repository is public, so the artifact is downloadable for its one day). The update job
+# (npm) reads that file only and never sees a secret. Values of the GitHub
+# environment 'cloudflare-prices' (secrets; the environment allows deployments from main only):
+#   CLOUDFLARE_REGISTRAR_TOKEN       API token
+#   CLOUDFLARE_REGISTRAR_ACCOUNT_ID  account ID (part of the API path; never printed)
+# The repository variable CLOUDFLARE_PRICES switches the job: unset = never, "dry-run" = only manual
+# runs with dry_run (nothing is written or pushed), "on" = every run on main. It is set to "on" only
+# after a dry run has passed. When the job was skipped, the Cloudflare offers stay unchanged; when it
+# was meant to run but failed, the scraper reports the Cloudflare TLDs as failed and leaves their
+# data untouched. No pull_request trigger.
 name: Update data
 
 on:
@@ -25,7 +42,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  cloudflare-fetch:
+    # main only, as a second guard: the environment allows deployments from main only
+    if: >-
+      github.ref == 'refs/heads/main' && (vars.CLOUDFLARE_PRICES == 'on' ||
+      (vars.CLOUDFLARE_PRICES == 'dry-run' && inputs.dry_run == true))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudflare-prices
+    permissions:
+      contents: read
+    steps:
+      # only the fetch script and the list of stored offers; nothing is installed or built
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/cloudflare-fetch.sh
+            data/offers/cloudflare
+          sparse-checkout-cone-mode: false
+
+      # The values are read from env only, never interpolated into the script.
+      - name: Domain checks
+        env:
+          CLOUDFLARE_REGISTRAR_TOKEN: ${{ secrets.CLOUDFLARE_REGISTRAR_TOKEN }}
+          CLOUDFLARE_REGISTRAR_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_REGISTRAR_ACCOUNT_ID }}
+        run: |
+          bash scripts/cloudflare-fetch.sh data/offers/cloudflare \
+            "$RUNNER_TEMP/cloudflare-checks.json"
+
+      - name: Upload checks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudflare-checks-${{ github.run_id }}
+          path: ${{ runner.temp }}/cloudflare-checks.json
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
   update:
+    needs: cloudflare-fetch
+    # also when cloudflare-fetch was skipped (switch off, another ref) or failed: the other providers
+    # are updated, and a failed fetch shows up as failed Cloudflare TLDs
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -53,6 +112,13 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
+      - name: Download Cloudflare checks
+        if: needs.cloudflare-fetch.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cloudflare-checks-${{ github.run_id }}
+          path: ${{ runner.temp }}/cloudflare
+
       - name: Date and branch
         id: meta
         run: |
@@ -64,9 +130,16 @@ jobs:
 
       # Exit 0 = ok, 1 = violations/failures (report written) or crash (no report), 2 = usage (no report).
       # The report path must be absolute: npm -w runs the script with cwd scraper/.
+      # CLOUDFLARE_CHECKS_FILE is set whenever the Cloudflare checks were meant to run: after a failed
+      # job the file is missing, so the cloudflare adapter fails closed. Skipped: offers unchanged.
       - name: Scrape
         id: scrape
+        env:
+          CLOUDFLARE_RESULT: ${{ needs.cloudflare-fetch.result }}
         run: |
+          if [ "$CLOUDFLARE_RESULT" != "skipped" ]; then
+            export CLOUDFLARE_CHECKS_FILE="$RUNNER_TEMP/cloudflare/cloudflare-checks.json"
+          fi
           args=(--report "$RUNNER_TEMP/scrape-report.json")
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           set +e

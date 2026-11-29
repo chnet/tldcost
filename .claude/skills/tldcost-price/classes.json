@@ -13,7 +13,7 @@
   "automatic_maintainer_only": ["inwx", "netcup", "porkbun"],
   "manual": ["aws-route53", "cloudflare", "dynadot", "host-europe", "ionos"],
   "$comment_operator_adapter": "Manual providers for which the project itself has or plans an adapter that skill users cannot run (credentials of the project, or a terms decision that covers only the project's own requests). They stay manual for the skill.",
-  "operator_adapter": ["aws-route53", "ionos"],
+  "operator_adapter": ["aws-route53", "cloudflare", "ionos"],
   "$comment_csv_only": "Providers whose adapter the skill never runs, not even in dry run (owner decision 2026-11-28, docs/research/providers.md, INWX). For INWX the adapter reads an undocumented JSON endpoint first; the skill reads only the official CSV download, saved by a maintainer, and compares only the fields listed (inwx-csv.mjs, no network, never writes). The CSV mixes promo prices into the registration column without marking them, so a CSV registration price is never used. The other price fields go through the manual route with a verbatim quote (manual-offer.mjs, only manual_fields). The provider stays in its class.",
   "csv_only": {
     "inwx": {
@@ -22,7 +22,7 @@
       "manual_fields": ["year1", "year1_regular", "promo"]
     }
   },
-  "$comment_sources": "Allowed source of each manual provider and of each csv_only provider's manual route: exact hosts of evidence.source_url, and the query keys allowed in it (none if missing). Hand-maintained; classes.test.mjs checks the stored source_url of every manual offer against it.",
+  "$comment_sources": "Allowed source of each manual provider and of each csv_only provider's manual route: exact hosts of evidence.source_url, and the query keys allowed in it (none if missing). Hand-maintained; classes.test.mjs checks the stored source_url of every hand-entered offer (evidence.method \"manual\") against it; offers written by an operator adapter carry the adapter's fixed source.",
   "sources": {
     "aws-route53": { "hosts": ["d32ze2gidvkk54.cloudfront.net"] },
     "cloudflare": { "hosts": ["www.cloudflare.com"], "query": ["q"] },

@@ -2,7 +2,8 @@
 // npm run scrape -- [--dry-run] [--only inwx,netcup] [--no-fx] [--tlds de,com] [--data-dir DIR]
 //                   [--report FILE] [--max-change 0.3] [--user-agent UA]
 //                   [--plausibility-low 0.333] [--plausibility-high 3]
-// Needs no secrets. Exit 1 = a gate violation (price jump on stored data), 2 = bad usage, else 0:
+// Needs no secrets (Cloudflare: the adapter reads CLOUDFLARE_CHECKS_FILE, written by a separate
+// workflow job). Exit 1 = a gate violation (price jump on stored data), 2 = bad usage, else 0:
 // blocked/promo-required/delisted offers and failures leave stored data untouched and are reported.
 // Plausibility hits (yearly gross price below low x or above high x the TLD median of the other
 // providers, at least 3 other providers) are listed for a human check and never change the exit code.

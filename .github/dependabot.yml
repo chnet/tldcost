@@ -9,6 +9,9 @@
 # - @types/node: no major updates. The types must match the Node runtime (.nvmrc, workflows and
 #   engines use Node 24); newer types would allow APIs that Node 24 does not have. Raise the major
 #   together with the runtime.
+# - typescript: no major updates for now. TypeScript 7 is not yet supported by typescript-eslint,
+#   @astrojs/check and Volar: their peer ranges for typescript end below 7, so npm ci fails with
+#   ERESOLVE. Remove this ignore once all three support TypeScript 7.
 # - github-actions: the SHA pins in .github/workflows; Dependabot updates the SHA and the version
 #   comment together.
 version: 2
@@ -25,6 +28,8 @@ updates:
     open-pull-requests-limit: 3
     ignore:
       - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
     groups:
       dev:

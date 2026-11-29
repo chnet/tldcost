@@ -155,8 +155,8 @@ export const siteEn: SiteMessages = {
         license: (link) => `Licence of the data and a suggested attribution, see ${link}.`,
         dates: (oldest, newest) =>
           `Newest and oldest fetch time (<code>evidence.fetched_at</code>) of the offers in the file. Currently for all data: ${oldest} to ${newest}.`,
-        raw: '<code>providers</code>, <code>offers</code> and <code>fx</code> are the raw data exactly as they are in the repository. Amounts are whole cents in the currency of the offer; <code>vat_included</code> says whether VAT is included. Every price has evidence (<code>evidence.source_url</code>, <code>evidence.fetched_at</code>).',
-        unit: '<strong>Important:</strong> the recurring prices (<code>price.year1</code>, <code>year1_regular</code>, <code>renewal</code>, <code>year2</code>, <code>year3</code>) are in the unit of <code>price.unit</code>: per year for <code>"year"</code>, per <strong>month</strong> for <code>"month"</code>. <code>price.setup</code> and the transfer prices are one-off.',
+        raw: '<code>providers</code>, <code>offers</code> and (in <code>all.json</code> only) <code>fx</code> are the raw data exactly as they are in the repository. Amounts are whole cents in the currency of the offer; <code>vat_included</code> says whether VAT is included. Every price has evidence (<code>evidence.source_url</code>, <code>evidence.fetched_at</code>).',
+        unit: '<strong>Important:</strong> the recurring prices (<code>price.year1</code>, <code>year1_regular</code>, <code>renewal</code>, <code>year2</code>, <code>year3</code>) are in the unit of <code>price.unit</code>: per year for <code>"year"</code>, per <strong>month</strong> for <code>"month"</code>. With <code>price.term_years</code> or <code>price.renewal_term_years</code> above 1, <code>year1</code> and <code>year1_regular</code> or <code>renewal</code> are the payment for that whole term, not per year (e.g. .ai with a 2-year minimum term). <code>price.setup</code> and the transfer prices are one-off.',
         derived:
           '<code>derived</code> contains values calculated from these, with the same code as the table: under <code>derived.tco["&lt;provider&gt;/&lt;tld&gt;"]</code> the total cost over 2, 3 and 5 years (<code>sum_2y</code> … <code>sum_5y</code>) and the average per year (<code>avg_2y</code> … <code>avg_5y</code>), gross and net, plus the one-off setup fee (<code>setup</code>). All values are euro cents; <strong>monthly prices are annualised (× 12)</strong>, foreign currencies converted at the ECB rate. If a value is missing, the totals are <code>null</code> and <code>missing</code> names what is missing. The raw data always prevails.',
         example:
@@ -165,7 +165,7 @@ export const siteEn: SiteMessages = {
       example: {
         h2: 'Example',
         unknownPaths: 'unknown paths return HTML',
-        unit: 'price.year1 is per price.unit (year or month); derived is always EUR per year',
+        unit: 'price.year1 is per price.unit (year or month), for the whole term if term_years > 1; derived is always EUR per year',
         cents: 'cents',
       },
       rules: {

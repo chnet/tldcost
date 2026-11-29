@@ -155,6 +155,8 @@ describe('documented price unit example (/api/, openapi.json)', () => {
   it('the docs state the unit rule and how derived.tco is annualised', () => {
     const text = openapi.info.description;
     expect(text).toContain('per MONTH for "month"');
+    expect(text).toContain('for that whole term, not per year');
+    expect(text).toContain('`offers` (and in all.json also `fx`)');
     expect(text).toContain('with monthly prices annualised');
     expect(text).toContain(
       '`setup` is\none-off, `sum_Ny` is the total over N years, `avg_Ny` the average per year',

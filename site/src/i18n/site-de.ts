@@ -161,8 +161,8 @@ export const siteDe = {
           `Lizenz der Daten und Vorschlag für die Namensnennung, siehe ${link}.`,
         dates: (oldest: string, newest: string) =>
           `Jüngster und ältester Abrufzeitpunkt (<code>evidence.fetched_at</code>) der Angebote in der Datei. Derzeit für alle Daten: ${oldest} bis ${newest}.`,
-        raw: '<code>providers</code>, <code>offers</code> und <code>fx</code> sind die Rohdaten genau so, wie sie im Repository liegen. Beträge sind ganze Cent in der Währung des Angebots, <code>vat_included</code> sagt, ob die Umsatzsteuer enthalten ist. Jeder Preis hat einen Beleg (<code>evidence.source_url</code>, <code>evidence.fetched_at</code>).',
-        unit: '<strong>Wichtig:</strong> Die wiederkehrenden Preise (<code>price.year1</code>, <code>year1_regular</code>, <code>renewal</code>, <code>year2</code>, <code>year3</code>) stehen in der Einheit von <code>price.unit</code>: bei <code>"year"</code> pro Jahr, bei <code>"month"</code> pro <strong>Monat</strong>. <code>price.setup</code> und die Transferpreise sind einmalig.',
+        raw: '<code>providers</code>, <code>offers</code> und (nur in <code>all.json</code>) <code>fx</code> sind die Rohdaten genau so, wie sie im Repository liegen. Beträge sind ganze Cent in der Währung des Angebots, <code>vat_included</code> sagt, ob die Umsatzsteuer enthalten ist. Jeder Preis hat einen Beleg (<code>evidence.source_url</code>, <code>evidence.fetched_at</code>).',
+        unit: '<strong>Wichtig:</strong> Die wiederkehrenden Preise (<code>price.year1</code>, <code>year1_regular</code>, <code>renewal</code>, <code>year2</code>, <code>year3</code>) stehen in der Einheit von <code>price.unit</code>: bei <code>"year"</code> pro Jahr, bei <code>"month"</code> pro <strong>Monat</strong>. Ist <code>price.term_years</code> bzw. <code>price.renewal_term_years</code> größer als 1, sind <code>year1</code> und <code>year1_regular</code> bzw. <code>renewal</code> die Zahlung für die ganze Laufzeit, nicht pro Jahr (z. B. .ai mit 2 Jahren Mindestlaufzeit). <code>price.setup</code> und die Transferpreise sind einmalig.',
         derived:
           '<code>derived</code> enthält daraus berechnete Werte, mit demselben Code wie die Tabelle: unter <code>derived.tco["&lt;anbieter&gt;/&lt;tld&gt;"]</code> die Gesamtkosten über 2, 3 und 5 Jahre (<code>sum_2y</code> … <code>sum_5y</code>) und der Durchschnitt pro Jahr (<code>avg_2y</code> … <code>avg_5y</code>), brutto und netto, dazu die einmalige Einrichtungsgebühr (<code>setup</code>). Alle Werte sind Euro-Cent; <strong>Monatspreise sind auf das Jahr hochgerechnet (× 12)</strong>, Fremdwährungen zum EZB-Kurs umgerechnet. Fehlt eine Angabe, sind die Summen <code>null</code> und <code>missing</code> nennt, was fehlt. Maßgeblich sind immer die Rohdaten.',
         example:
@@ -172,7 +172,7 @@ export const siteDe = {
         h2: 'Beispiel',
         /** Comments in the fetch example (plain text, inside the code block). */
         unknownPaths: 'unbekannte Pfade liefern HTML',
-        unit: 'price.year1 gilt pro price.unit (Jahr oder Monat); derived ist immer EUR pro Jahr',
+        unit: 'price.year1 gilt pro price.unit (Jahr oder Monat), bei term_years > 1 für die ganze Laufzeit; derived ist immer EUR pro Jahr',
         cents: 'Cent',
       },
       rules: {

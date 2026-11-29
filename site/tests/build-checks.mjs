@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { gzipSync } from 'node:zlib';
 import { loadData } from '@tldcost/core/load';
 import { responseValidator, validateOpenApi } from './api-validator.mjs';
 import { cspFindings } from './check-csp.mjs';
@@ -59,6 +60,49 @@ export function contractFindings(
   }
   for (const r of refs)
     if (!urls.includes(r)) out.push(`openapi.json: $ref ${r} is not a served schema`);
+  return out;
+}
+
+/**
+ * Size budget per page type (bytes, raw and gzip level 9), so a change that blows up the HTML (e.g.
+ * a payload encoded twice, factor ~2) fails the build check instead of only showing up in a
+ * Lighthouse run. Measured on main 8eab3402 (271 offers, 20 TLDs), largest page of each type:
+ * home 1 252 406 / 62 482, TLD 213 946 / 21 140, portfolio 255 773 / 12 190, other pages
+ * 26 486 / 8 515. Margin: about 50 % for home, TLD and portfolio, which grow with the data (a
+ * weekly data PR must not fail after a few new providers); about 35 % for the other pages (the
+ * methodology page grows with its provider table).
+ * New providers: raise the budget in the same PR on purpose when the measurement is above 80 % of
+ * the limit. Never raise it just to get a build through.
+ */
+export const PAGE_BUDGET = {
+  home: { raw: 1_880_000, gzip: 94_000 },
+  tld: { raw: 321_000, gzip: 31_700 },
+  portfolio: { raw: 384_000, gzip: 18_300 },
+  other: { raw: 36_000, gzip: 11_500 },
+};
+
+/** Page type of a built HTML file, by its path relative to dist (DE and /en/ alike). */
+export function pageType(rel) {
+  const p = rel.split(sep).join('/').replace(/^en\//, '');
+  if (p === 'index.html') return 'home';
+  if (p.startsWith('tld/')) return 'tld';
+  if (p.startsWith('portfolio/')) return 'portfolio';
+  return 'other';
+}
+
+/** Pages above their budget, as findings. */
+export function budgetFindings(dist, budget = PAGE_BUDGET) {
+  const out = [];
+  for (const f of htmlFiles(dist)) {
+    const rel = relative(dist, f).split(sep).join('/');
+    const type = pageType(rel);
+    const bytes = readFileSync(f);
+    const gzip = gzipSync(bytes, { level: 9 }).length;
+    const b = budget[type];
+    if (bytes.length > b.raw)
+      out.push(`${rel}: ${bytes.length} bytes, budget for ${type} pages ${b.raw}`);
+    if (gzip > b.gzip) out.push(`${rel}: ${gzip} bytes gzip, budget for ${type} pages ${b.gzip}`);
+  }
   return out;
 }
 
@@ -152,6 +196,7 @@ export function check(distArg, dataArg) {
     }
   }
   for (const e of lazyChunkFindings(dist)) fail(e);
+  for (const e of budgetFindings(dist)) fail(e);
   const robots = readFileSync(join(dist, 'robots.txt'), 'utf8');
   if (!robots.includes(`Sitemap: ${SITE}/sitemap.xml`)) fail('robots.txt: no Sitemap line');
 

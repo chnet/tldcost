@@ -3,10 +3,18 @@
 // small passing dist (helpers/fixture-dist.ts) and break one thing at a time. The command line is
 // checked as a child process: exit 0, 1 and 2, and the cap of 50 printed findings.
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { check, contractFindings, SCHEMAS } from '../build-checks.mjs';
+import {
+  budgetFindings,
+  check,
+  contractFindings,
+  PAGE_BUDGET,
+  pageType,
+  SCHEMAS,
+} from '../build-checks.mjs';
 import { FIXTURE_DATA, fixtureDist, page, removeFixtureDists } from './helpers/fixture-dist';
 
 afterAll(removeFixtureDists);
@@ -257,6 +265,56 @@ describe('OpenAPI contract (served schemas, $refs, enums)', () => {
         'openapi.json: no $ref to https://tldcost.io/api/v1/schema/fx.schema.json',
         expect.stringMatching(/^openapi\.json: response schemas do not compile: /),
         '404.html missing',
+      ]),
+    );
+  });
+});
+
+describe('page size budget', () => {
+  it('types pages by path, German and English alike', () => {
+    expect(
+      [
+        'index.html',
+        'en/index.html',
+        'tld/de/index.html',
+        'en/tld/de/index.html',
+        'portfolio/index.html',
+        'en/portfolio/index.html',
+        'methodik/index.html',
+        '404.html',
+        'api/v1/index.html',
+      ].map(pageType),
+    ).toEqual(['home', 'home', 'tld', 'tld', 'portfolio', 'portfolio', 'other', 'other', 'other']);
+  });
+
+  it('passes the fixture dist and finds a page above its raw or gzip budget', () => {
+    const d = fixtureDist();
+    expect(budgetFindings(d.dir)).toEqual([]);
+    const tight = { ...PAGE_BUDGET, tld: { raw: 100, gzip: 100 } };
+    const f = budgetFindings(d.dir, tight);
+    expect(f.length).toBe(4 * d.tlds.length);
+    expect(f).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /^tld\/[a-z0-9-]+\/index\.html: \d+ bytes, budget for tld pages 100$/,
+        ),
+        expect.stringMatching(
+          /^en\/tld\/[a-z0-9-]+\/index\.html: \d+ bytes gzip, budget for tld pages 100$/,
+        ),
+      ]),
+    );
+  });
+
+  it('is part of check(): a home page above the budget is a finding', () => {
+    const d = fixtureDist();
+    // random hex does not compress: above both the raw and the gzip budget
+    const filler = randomBytes(PAGE_BUDGET.home.raw / 2 + 1).toString('hex');
+    d.write('index.html', page('/', { body: `<p>${filler}</p>` }));
+    const errors = check(d.dir, FIXTURE_DATA).errors;
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^index\.html: \d+ bytes, budget for home pages 1880000$/),
+        expect.stringMatching(/^index\.html: \d+ bytes gzip, budget for home pages 94000$/),
       ]),
     );
   });

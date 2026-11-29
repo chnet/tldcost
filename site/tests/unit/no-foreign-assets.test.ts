@@ -265,6 +265,34 @@ describe('check-no-foreign-assets', () => {
         ['index.html', '<head><base target="_blank"></head>'],
       ],
     },
+    {
+      pattern: 'CSS image-set() with plain strings',
+      foreign: [
+        ['_astro/a.css', 'h1{background-image:image-set("https://cdn.example/a.png" 1x)}'],
+        ['_astro/b.css', "h1{background-image:image-set('/a.png' 1x, '//cdn.example/b.png' 2x)}"],
+        [
+          '_astro/c.css',
+          'h1{background-image:-webkit-image-set("/a.png" 1x,"https://cdn.example/b.png" 2x)}',
+        ],
+        [
+          '_astro/d.css',
+          'h1{background-image:image-set(url(/a.png) type("image/avif") 1x, "https://cdn.example/b.png" 2x)}',
+        ],
+        ['_astro/e.css', 'h1{background-image:IMAGE-SET( " \\\\cdn.example/a.png" 1x)}'],
+        [
+          'index.html',
+          '<div style="background:image-set(\'https://cdn.example/a.png\' 1x)"></div>',
+        ],
+        ['_astro/f.js', 'const s="image-set(\'https://cdn.example/a.png\' 1x)";'],
+      ],
+      own: [
+        ['_astro/a.css', 'h1{background-image:image-set("/a.png" 1x, "/b.png" 2x)}'],
+        ['_astro/b.css', 'h1{background-image:image-set(url(/a.png) type("image/avif") 1x)}'],
+        ['_astro/c.css', 'h1{background-image:image-set("a).png" 1x, "/b.png" 2x)}'],
+        // the string after image-set() is not part of it
+        ['_astro/d.css', 'h1{background:image-set("/a.png" 1x);content:"https://example.org"}'],
+      ],
+    },
   ])('$pattern', ({ foreign, own }) => {
     it.each(foreign)('fails the gate: %s %s', (path, text) => {
       const r = check({ [path]: text });
@@ -319,6 +347,33 @@ describe('check-no-foreign-assets', () => {
     };
     const idle = time({ [path]: make(1) });
     const long = time({ [path]: make(12_500) });
+    expect(long - idle).toBeLessThan(1000);
+  });
+
+  // Linear time for image-set(): a long list of own entries must not make the pattern backtrack.
+  it.each([50, 1000])('stays fast on an image-set() list of %i own entries', (n) => {
+    const list = Array.from({ length: n }, (_, i) => `"/a${i}.png" ${i + 1}x`).join(', ');
+    const time = (files: Record<string, string>) => {
+      const dir = dist(files);
+      const t = performance.now();
+      execFileSync(process.execPath, [SCRIPT, dir], { stdio: 'ignore', timeout: 5000 });
+      return performance.now() - t;
+    };
+    const idle = time({ '_astro/a.css': 'h1{color:red}' });
+    const long = time({ '_astro/a.css': `h1{background-image:image-set(${list})}` });
+    expect(long - idle).toBeLessThan(1000);
+  });
+
+  it('stays fast on 100000 spaces at the start of an image-set() list', () => {
+    const time = (files: Record<string, string>) => {
+      const dir = dist(files);
+      const t = performance.now();
+      execFileSync(process.execPath, [SCRIPT, dir], { stdio: 'ignore', timeout: 5000 });
+      return performance.now() - t;
+    };
+    const css = (ws: string) => `h1{background-image:image-set(${ws}"x" 1x)}`;
+    const idle = time({ '_astro/a.css': css(' ') });
+    const long = time({ '_astro/a.css': css(' '.repeat(100_000)) });
     expect(long - idle).toBeLessThan(1000);
   });
 

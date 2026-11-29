@@ -32,6 +32,17 @@ const RULES = [
   // CSS url(...) and @import
   new RegExp(String.raw`url\(${PRE}${FOREIGN}`, 'gi'),
   new RegExp(String.raw`@import(?:\s*url\(|\s|(?=["']))${PRE}${FOREIGN}`, 'gi'),
+  // CSS image-set() (also -webkit-image-set()) takes plain strings besides url(): a quoted string
+  // with another origin anywhere in its list loads from there. Quoted strings and nested
+  // parentheses (url(), type()) are skipped as a whole, so a ")" inside them does not end it.
+  // The four alternatives never match the same text (a string, a parenthesis group, one other
+  // character), there is no \s* before the list (white space is one of the "other" characters),
+  // and the quote before the URL comes right before its \s*, so a long list or a long run of white
+  // space without a foreign URL is rejected in linear time.
+  new RegExp(
+    String.raw`image-set\((?:"[^"]*"|'[^']*'|\([^()]*\)|[^"'()])*?["']\s*${FOREIGN}`,
+    'gi',
+  ),
   // srcset / poster / object data
   new RegExp(String.raw`\b(?:srcset|poster|data)\s*=${PRE}${FOREIGN}`, 'gi'),
 ];

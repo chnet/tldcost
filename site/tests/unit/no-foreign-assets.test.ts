@@ -229,6 +229,26 @@ describe('check-no-foreign-assets', () => {
     });
   });
 
+  // Linear time: a long run of white space before a value that is no URL must not make the
+  // patterns backtrack (two \s* in a row are quadratic, three cubic). A child process with a
+  // timeout stops a runaway regex; the time is compared with a run on a tiny file.
+  it.each([
+    ['url(', '_astro/a.css', (ws: string) => `a{background:url(${ws}x)}`],
+    ['src=', 'index.html', (ws: string) => `<img src=${ws}x alt="">`],
+    ['data=', 'index.html', (ws: string) => `<object data=${ws}x></object>`],
+    ['@import', '_astro/b.css', (ws: string) => `@import${ws}x;`],
+  ] as const)('stays fast on 100000 spaces after %s without a URL', (_name, path, make) => {
+    const time = (files: Record<string, string>) => {
+      const dir = dist(files);
+      const t = performance.now();
+      execFileSync(process.execPath, [SCRIPT, dir], { stdio: 'ignore', timeout: 5000 });
+      return performance.now() - t;
+    };
+    const idle = time({ [path]: make(' ') });
+    const long = time({ [path]: make(' '.repeat(100_000)) });
+    expect(long - idle).toBeLessThan(1000);
+  });
+
   it('only reads html, css, js, mjs and svg files', () => {
     const foreign = '<script src="https://cdn.example/x.js"></script>';
     const r = check({ 'notes.txt': foreign, 'data.json': JSON.stringify({ foreign }) });

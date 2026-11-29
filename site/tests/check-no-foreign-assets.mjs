@@ -8,25 +8,28 @@ import { extname, join } from 'node:path';
 
 // Another origin: scheme-relative or http(s), also with leading white space or backslashes
 // (browsers read "\\cdn.example/x" and " //cdn.example/x" as such URLs).
-const FOREIGN = String.raw`\s*(?:https?:)?[/\\]{2}`;
+const FOREIGN = String.raw`(?:https?:)?[/\\]{2}`;
+// Space and an optional quote before the URL, written so that no two \s* meet (linear time):
+// " //x", '\t//x', "\\x" and //x all match.
+const PRE = String.raw`\s*(?:["']\s*)?`;
 const RULES = [
   // src= on anything that fetches
   new RegExp(
-    String.raw`<(?:script|img|iframe|source|video|audio|embed|track|input)\b[^>]*\bsrc\s*=\s*["']?${FOREIGN}`,
+    String.raw`<(?:script|img|iframe|source|video|audio|embed|track|input)\b[^>]*\bsrc\s*=${PRE}${FOREIGN}`,
     'gi',
   ),
   // SVG <image>, <use>, <script> and <feImage> load their href (or the older xlink:href)
   new RegExp(
-    String.raw`<(?:image|use|script|feImage)\b[^>]*\s(?:xlink:)?href\s*=\s*["']?${FOREIGN}`,
+    String.raw`<(?:image|use|script|feImage)\b[^>]*\s(?:xlink:)?href\s*=${PRE}${FOREIGN}`,
     'gi',
   ),
   // <base href> turns every relative URL of the page into one on that origin
-  new RegExp(String.raw`<base\b[^>]*\shref\s*=\s*["']?${FOREIGN}`, 'gi'),
+  new RegExp(String.raw`<base\b[^>]*\shref\s*=${PRE}${FOREIGN}`, 'gi'),
   // CSS url(...) and @import
-  new RegExp(String.raw`url\(\s*["']?${FOREIGN}`, 'gi'),
-  new RegExp(String.raw`@import\s+(?:url\()?\s*["']?${FOREIGN}`, 'gi'),
+  new RegExp(String.raw`url\(${PRE}${FOREIGN}`, 'gi'),
+  new RegExp(String.raw`@import(?:\s*url\(|\s|(?=["']))${PRE}${FOREIGN}`, 'gi'),
   // srcset / poster / object data
-  new RegExp(String.raw`\b(?:srcset|poster|data)\s*=\s*["']?${FOREIGN}`, 'gi'),
+  new RegExp(String.raw`\b(?:srcset|poster|data)\s*=${PRE}${FOREIGN}`, 'gi'),
 ];
 
 // <link> with a foreign href counts unless every rel token is canonical or alternate (they load
@@ -37,7 +40,7 @@ const NON_LOADING_REL = new Set(['canonical', 'alternate']);
 const LINK = /<link\b[^>]*>/gi;
 // \s before rel: a data-rel attribute must not supply the exception
 const LINK_REL = /\srel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
-const LINK_FOREIGN_HREF = new RegExp(String.raw`\bhref\s*=\s*["']?${FOREIGN}`, 'i');
+const LINK_FOREIGN_HREF = new RegExp(String.raw`\bhref\s*=${PRE}${FOREIGN}`, 'i');
 
 function* linkFindings(text) {
   for (const [tag] of text.matchAll(LINK)) {

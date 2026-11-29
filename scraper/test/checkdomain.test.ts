@@ -233,11 +233,20 @@ describe('checkdomain adapter', () => {
       promo: null,
       evidence: { source_url: AT_URL, confidence: 'medium' },
     });
+    // transfer_in is sent as null (not left out), so a stored value cannot stay unseen
+    for (const o of result.offers) expect(o.price.transfer_in).toBeNull();
     expect(result.offers.find((o) => o.tld === 'de')).toEqual({
       tld: 'de',
       currency: 'EUR',
       vat_included: true,
-      price: { unit: 'month', setup: 0, year1: 7, year1_regular: 149, renewal: 149 },
+      price: {
+        unit: 'month',
+        setup: 0,
+        year1: 7,
+        year1_regular: 149,
+        renewal: 149,
+        transfer_in: null,
+      },
       promo: {
         conditions:
           'Die .de-Domain kostet im ersten Jahr nur 0,07EUR/Monat, danach 1,49EUR/Monat. Das Angebot ist limitiert auf 1 Domain pro Kunde.',

@@ -200,11 +200,20 @@ describe('IONOS adapter', () => {
     expect(result.warnings).toEqual([]);
     expect(calls.map((c) => c.url)).toEqual([ROBOTS, IONOS_SOURCE_URL]);
     expect(calls[1]?.headers['user-agent']).toBe(UA);
+    // transfer_in is sent as null (not left out), so a stored value cannot stay unseen
+    for (const o of result.offers) expect(o.price.transfer_in).toBeNull();
     expect(result.offers.find((o) => o.tld === 'de')).toEqual({
       tld: 'de',
       currency: 'EUR',
       vat_included: true,
-      price: { unit: 'month', setup: 0, year1: 8, year1_regular: null, renewal: 130 },
+      price: {
+        unit: 'month',
+        setup: 0,
+        year1: 8,
+        year1_regular: null,
+        renewal: 130,
+        transfer_in: null,
+      },
       promo: {
         conditions:
           'Willkommensangebot laut Preistabelle, gilt im ersten Jahr (12 Monate), im Voraus zahlbar. ' +

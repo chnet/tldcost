@@ -164,6 +164,9 @@ export const domainfactory: Adapter = {
           renewal: row.regular,
           term_years: 1,
           renewal_term_years: 1,
+          // „Der Transfer Ihrer Domain zu uns ist … kostenlos“ names no amount for the term
+          // (docs/research/providers.md, DomainFactory); null, so a stored value cannot stay unseen
+          transfer_in: null,
           // gTLDs: the ICANN fee is in the shown price; two-letter ccTLDs have none
           icann_fee_included: tld.length === 2 ? null : terms.icannIncluded ? true : null,
         },

@@ -162,6 +162,8 @@ export const chnetDomains: Adapter = {
           renewal: yearly,
           term_years: 1,
           renewal_term_years: 1,
+          // the price list has no transfer price; null, so a stored value cannot stay unseen
+          transfer_in: null,
         },
         promo: null,
         evidence: {

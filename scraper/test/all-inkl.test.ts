@@ -113,6 +113,8 @@ describe('all-inkl adapter', () => {
         reason: ADDON_ONLY,
       })),
     );
+    // transfer_in is sent as null (not left out), so a stored value cannot stay unseen
+    for (const o of result.offers) expect(o.price.transfer_in).toBeNull();
     expect(result.offers[0]).toEqual({
       tld: 'de',
       currency: 'EUR',
@@ -125,6 +127,7 @@ describe('all-inkl adapter', () => {
         renewal: 990,
         term_years: 1,
         renewal_term_years: 1,
+        transfer_in: null,
       },
       promo: null,
       evidence: {

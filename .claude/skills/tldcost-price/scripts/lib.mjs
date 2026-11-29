@@ -50,6 +50,9 @@ export function sourceRule(id) {
  */
 export const csvOnlyRule = (id) => loadClasses().csv_only?.[id];
 
+/** TLDs of a provider that stay unknown by an owner decision (classes.json `keep_unknown`). */
+export const keepUnknown = (id) => loadClasses().keep_unknown?.[id] ?? [];
+
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**

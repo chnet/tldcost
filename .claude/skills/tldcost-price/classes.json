@@ -22,13 +22,16 @@
       "manual_fields": ["year1", "year1_regular", "promo"]
     }
   },
-  "$comment_sources": "Allowed source of each manual provider and of each csv_only provider's manual route: exact hosts of evidence.source_url, and the query keys allowed in it (none if missing). Hand-maintained; classes.test.mjs checks the stored source_url of every hand-entered offer (evidence.method \"manual\") against it; offers written by an operator adapter carry the adapter's fixed source.",
+  "$comment_keep_unknown": "Offers that stay unknown by an owner decision: offered, but no price confirmed by hand (all price fields null, confidence low). The skill refuses every reading for them, whatever its confidence, so a reading can neither fill the prices nor lift the confidence. Changed only by a reviewed pull request together with docs/research/providers.md and, for a provider with a project adapter, the TLDs that adapter keeps unknown (KEEP_UNKNOWN). classes.test.mjs checks the list against the data, providers.md and that adapter.",
+  "keep_unknown": { "aws-route53": ["ai"] },
+  "$comment_sources": "Allowed source of each manual provider and of each csv_only provider's manual route: exact hosts of evidence.source_url, and the query keys allowed in it (none if missing). Hand-maintained; classes.test.mjs checks the stored source_url of every hand-entered offer (evidence.method \"manual\") of any provider against it, so a provider outside the manual class with a stored hand entry is listed too (porkbun, .ai); that entry does not open the manual route for it. Offers written by an operator adapter carry the adapter's fixed source.",
   "sources": {
     "aws-route53": { "hosts": ["d32ze2gidvkk54.cloudfront.net"] },
     "cloudflare": { "hosts": ["www.cloudflare.com"], "query": ["q"] },
     "dynadot": { "hosts": ["www.dynadot.com"] },
     "host-europe": { "hosts": ["www.hosteurope.de"] },
     "inwx": { "hosts": ["www.inwx.de"] },
-    "ionos": { "hosts": ["www.ionos.de"] }
+    "ionos": { "hosts": ["www.ionos.de"] },
+    "porkbun": { "hosts": ["porkbun.com"] }
   }
 }

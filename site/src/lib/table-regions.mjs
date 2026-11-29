@@ -2,7 +2,8 @@
 // On narrow screens a wide table scrolls sideways inside its wrapper; axe requires such a
 // scrollable region to be reachable by keyboard (scrollable-region-focusable), and a region needs a
 // name. The name is the text of the nearest heading before the table, numbered when a section has
-// more than one table (region names stay unique).
+// more than one table (region names stay unique). The name has no word for "table": the same plugin
+// runs for German and English pages, and the region already announces a table to screen readers.
 
 const textOf = (/** @type {{ value?: unknown; children?: unknown[] }} */ node) =>
   typeof node.value === 'string'
@@ -30,7 +31,7 @@ export const tableRegions = () => {
     table(node, ctx) {
       const n = (seen.get(label) ?? 0) + 1;
       seen.set(label, n);
-      const name = n === 1 ? `Tabelle: ${label}` : `Tabelle ${n}: ${label}`;
+      const name = n === 1 ? label : `${label} (${n})`;
       ctx.replaceNode(node, [
         {
           type: 'html',

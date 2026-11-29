@@ -25,9 +25,13 @@ const SITE = 'https://tldcost.io';
 const BOTH = ['/', '/portfolio/'];
 /** Pages that are never indexed: noindex, no canonical, no hreflang (Layout `noindex`). */
 const NOINDEX = new Set(['/404.html', '/api/v1/']);
-/** German UI words that never belong on an English page (outside lang="de"). */
+/**
+ * German UI words that never belong on an English page (outside lang="de"). The text includes
+ * aria-label, title, placeholder, alt and content attributes, so a German region name ("Tabelle")
+ * on an English page counts too.
+ */
 const GERMAN =
-  /\b(Anbieter|Anbietern|Summe|Verlängerung|Kündigungsfrist|Mindestlaufzeit|brutto|netto|Preise|Jahre|Einrichtung|Fußnote|Datenstand|Aktionspreis|Bedingungen|kostenlos|entfällt|angegeben|Vertrag|Beleg|Quelle|melden|zurücksetzen|Spalten|sortiert|aufsteigend|absteigend|hervorgehoben|Inhalt|Hauptnavigation|Farbschema|Dunkel|Endung|Zeitraum|Gesamt|veraltet|enthält|beliebig|keine|ohne|laut|Umgerechnet|Umsatzsteuer|Vergleich|Methodik)\b/g;
+  /\b(Anbieter|Anbietern|Summe|Verlängerung|Kündigungsfrist|Mindestlaufzeit|brutto|netto|Preise|Jahre|Einrichtung|Fußnote|Datenstand|Aktionspreis|Bedingungen|kostenlos|entfällt|angegeben|Vertrag|Beleg|Quelle|melden|zurücksetzen|Spalten|sortiert|aufsteigend|absteigend|hervorgehoben|Inhalt|Hauptnavigation|Farbschema|Dunkel|Endung|Zeitraum|Gesamt|veraltet|enthält|beliebig|keine|ohne|laut|Umgerechnet|Umsatzsteuer|Vergleich|Methodik|Tabelle)\b/g;
 
 const urlOf = (path) => `${SITE}${path}`;
 

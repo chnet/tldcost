@@ -125,6 +125,8 @@ describe('chnet.domains adapter', () => {
       CHNET_DOMAINS_SOURCE_URL,
     ]);
     expect(calls[1]?.headers['user-agent']).toBe(UA);
+    // transfer_in is sent as null (not left out), so a stored value cannot stay unseen
+    for (const o of result.offers) expect(o.price.transfer_in).toBeNull();
     expect(result.offers[0]).toEqual({
       tld: 'de',
       currency: 'EUR',
@@ -137,6 +139,7 @@ describe('chnet.domains adapter', () => {
         renewal: 550,
         term_years: 1,
         renewal_term_years: 1,
+        transfer_in: null,
       },
       promo: null,
       evidence: {

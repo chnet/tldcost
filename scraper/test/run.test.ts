@@ -1283,6 +1283,11 @@ describe('unknownFees', () => {
     const unknown = next({ transfer_in: null });
     expect(unknownFees(unknown, next({ transfer_in: null }))).toEqual([]);
     expect(unknownFees(unknown, next({ transfer_in: 1500 }))).toEqual([]);
+    // an offer stored without transfer_in (all-inkl, checkdomain, domainfactory today) that an
+    // adapter now sends as null: no stored number, so nothing is flagged
+    const { transfer_in: _gone, ...noTransfer } = base.price;
+    expect(_gone).toBe(1000);
+    expect(unknownFees({ ...base, price: noTransfer }, next({ transfer_in: null }))).toEqual([]);
   });
 });
 

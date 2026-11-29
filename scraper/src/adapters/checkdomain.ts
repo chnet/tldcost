@@ -306,7 +306,17 @@ export const checkdomain: Adapter = {
           tld,
           currency: 'EUR',
           vat_included: true,
-          price: { unit: 'month', setup, year1, year1_regular: monthly, renewal: monthly },
+          price: {
+            unit: 'month',
+            setup,
+            year1,
+            year1_regular: monthly,
+            renewal: monthly,
+            // not collected: the field `transfer` and „Gebühr bei Transfer“ are not explained (transfer
+            // in or out, per term or not; docs/research/providers.md, checkdomain); null, so a stored
+            // value cannot stay unseen
+            transfer_in: null,
+          },
           promo: conditions ? { conditions, valid_until: null } : null,
           evidence: {
             source_url: row.url,

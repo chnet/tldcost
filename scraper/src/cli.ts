@@ -8,13 +8,14 @@
 // Plausibility hits (yearly gross price below low x or above high x the TLD median of the other
 // providers, at least 3 other providers) are listed for a human check and never change the exit code.
 // The User-Agent defaults to "tldcost-bot/<version> (+https://tldcost.io/methodik/)" and can be
-// overridden with --user-agent or TLDCOST_USER_AGENT (never with an e-mail address).
+// overridden with --user-agent or TLDCOST_USER_AGENT (never with an e-mail address). A User-Agent
+// that HttpClient would refuse (assertUserAgent) is bad usage: exit 2 before any request.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from './adapters/index.js';
-import { HttpClient } from './http.js';
+import { HttpClient, assertUserAgent } from './http.js';
 import { DEFAULT_PLAUSIBILITY_HIGH, DEFAULT_PLAUSIBILITY_LOW } from '@tldcost/core';
 import { exitCode, run, summarize, DEFAULT_MAX_CHANGE } from './run.js';
 import { MVP_TLDS } from './tlds.js';
@@ -51,23 +52,32 @@ async function main(): Promise<number> {
   const maxChange = Number(args['max-change']);
   const low = Number(args['plausibility-low']);
   const high = Number(args['plausibility-high']);
-  const usage = unknown.length
-    ? `unknown adapter(s): ${unknown.join(', ')}`
-    : !(maxChange > 0)
-      ? 'bad --max-change'
-      : !(low > 0 && low < 1)
-        ? 'bad --plausibility-low (0 < low < 1)'
-        : !(high > 1)
-          ? 'bad --plausibility-high (> 1)'
-          : undefined;
-  if (usage) {
-    console.error(usage);
-    return 2;
-  }
   const userAgent =
     args['user-agent'] ??
     process.env.TLDCOST_USER_AGENT ??
     `tldcost-bot/${pkg.version} (+https://tldcost.io/methodik/)`;
+  let badUserAgent: string | undefined;
+  try {
+    assertUserAgent(userAgent);
+  } catch (err) {
+    badUserAgent = `bad User-Agent (--user-agent or TLDCOST_USER_AGENT): ${(err as Error).message}`;
+  }
+  // the User-Agent first: it is the identity of every request
+  const usage =
+    badUserAgent ??
+    (unknown.length
+      ? `unknown adapter(s): ${unknown.join(', ')}`
+      : !(maxChange > 0)
+        ? 'bad --max-change'
+        : !(low > 0 && low < 1)
+          ? 'bad --plausibility-low (0 < low < 1)'
+          : !(high > 1)
+            ? 'bad --plausibility-high (> 1)'
+            : undefined);
+  if (usage) {
+    console.error(usage);
+    return 2;
+  }
   const log = (m: string) => console.error(m);
   const report = await run({
     dataDir: resolve(args['data-dir']),

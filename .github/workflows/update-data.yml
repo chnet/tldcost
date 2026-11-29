@@ -6,8 +6,9 @@
 #
 # Cloudflare (owner decision and token test 2026-11-28): the Registrar API prices single domain
 # names only (domain-check). The job cloudflare-fetch runs scripts/cloudflare-fetch.sh (bash, curl,
-# jq; no npm, no third-party action besides checkout and upload) with an API token that may only
-# read ("Registrar Domains: Read") and the ID of its account. It checks one random name per stored
+# jq, openssl: openssl rand for the random names, openssl dgst for the sha256 of each response; no
+# npm, no third-party action besides checkout and upload) with an API token that may only read
+# ("Registrar Domains: Read") and the ID of its account. It checks one random name per stored
 # Cloudflare offer, checks the responses for both values, and hands the update job an artifact with
 # only the fields the scraper reads and the sha256 of each response (no raw response leaves the
 # job; the repository is public, so the artifact is downloadable for its one day). The update job

@@ -45,13 +45,14 @@ Tell the person before the first step:
 | `automatic` | A scraper adapter reads the public price source in the weekly update. | Do not enter prices by hand. To show what the adapter reads from saved pages, run `class-a-offline.mjs` (no network). |
 | `automatic_maintainer_only` | Adapter exists, the terms check for automated access is still open (INWX, netcup, Porkbun). | Same as `automatic`, for maintainers only, until maintainers have recorded the terms check in `docs/research/providers.md`. Not offered to other users. Exception: providers under `csv_only` (INWX), see below. |
 | `csv_only` (INWX) | The skill never runs this adapter: it reads an undocumented JSON endpoint first. | Maintainers only. Compare the official CSV with `inwx-csv.mjs` (renewal and transfer only); enter first-year prices and promos with `manual-offer.mjs`. |
+| `keep_unknown` (per TLD) | Offered, but by an owner decision no price is confirmed by hand (Route 53 .ai): all price fields `null`, `confidence` `low`. | Never read. `manual-offer.mjs` refuses every reading for it (exit 2). |
 | `operator_adapter` (subset of `manual`) | The project has or plans its own adapter that needs the project's credentials or covers only the project's own requests. | Same as `manual`: skill users never run that adapter. IONOS stays manual for the skill: the owner accepted the IONOS terms risk for the project's own adapter only. Cloudflare stays manual for the skill: the project's adapter needs the project's API token. An offer the adapter has written (`evidence.method` not `manual`) is refused for hand entry, because the next run would overwrite it; Cloudflare `.ai` is never read by the adapter and stays hand-read. |
 | not listed | Excluded provider (`collection.status` in `data/providers/<id>.json`) or unknown registrar. | Stop. Explain that a new provider needs research and a maintainer decision first. |
 
 ## Class `manual`: step by step
 
 1. Ask the person for: provider id, TLD, the page URL, the time they read it (UTC), and the **verbatim** page text with the price, currency, VAT statement and term (at most 500 characters).
-2. Write a reading file (JSON). Amounts are typed exactly as on the page, as strings (`"0,99"`, `"11.62"`); each one must appear in `quote` as a whole number (`"0,9"` is not found in `0,99 €`). Use `null` for a price the page says is not available. Leave a key out only if the page does not cover it (the stored value is then kept and a warning is printed).
+2. Write a reading file (JSON). Amounts are typed exactly as on the page, as strings (`"0,99"`, `"11.62"`); each one must appear in `quote` as a whole number (`"0,9"` is not found in `0,99 €`). Use `null` for a price the page says is not available. Leave a key out only if the page does not cover it (the stored value is then kept and a warning is printed). A `null` that would turn a stored first-year or renewal price (`register`, `register_regular`, `renew`) into unknown is refused (exit 2) unless `--delist "<reason>"` is given, for example when the page no longer offers the TLD; the reason is public and goes into the `--format pr` output.
 
    ```json
    {

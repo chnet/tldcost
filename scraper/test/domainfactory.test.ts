@@ -120,6 +120,8 @@ describe('domainfactory adapter', () => {
     expect(result.notOffered).toEqual(['dev', 'app', 'ai']);
     expect(result.failed).toEqual([]);
     expect(result.offers).toHaveLength(17);
+    // transfer_in is sent as null (not left out), so a stored value cannot stay unseen
+    for (const o of result.offers) expect(o.price.transfer_in).toBeNull();
     const de = result.offers.find((o) => o.tld === 'de');
     expect(de).toMatchObject({
       currency: 'EUR',

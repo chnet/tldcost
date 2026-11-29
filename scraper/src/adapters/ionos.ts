@@ -18,8 +18,9 @@
 // - setup 0: the table lists every fee per TLD (renewal, transfer, reactivation, ICANN) and no
 //   setup fee;
 // - promo.conditions: the column, the first-year condition and the VAT footer, valid_until null.
-// Not set, so the stored values stay: transfer_in (null: „Domain-Umzug“ states no unit, and a
-// transfer includes a term), transfer_out and icann_fee_included.
+// - transfer_in: null. The column „Domain-Umzug“ states no unit, and a transfer includes a term, so
+//   it is not read; null, so a stored value cannot stay unseen.
+// Not set, so the stored values stay: transfer_out and icann_fee_included.
 import { evidenceHash } from '../evidence.js';
 import { toCents } from '../money.js';
 import { isoSeconds } from '../tlds.js';
@@ -163,6 +164,8 @@ export const ionos: Adapter = {
           year1,
           year1_regular: column ? null : year1,
           renewal,
+          // „Domain-Umzug“ is not read (no unit, includes a term; see the header)
+          transfer_in: null,
         },
         promo: column ? { conditions: conditions(column), valid_until: null } : null,
         evidence: {

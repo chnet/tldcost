@@ -1,7 +1,7 @@
 // Exit codes of the skill's command-line scripts for bad input. Bad usage, an unreadable input file
 // and a refused provider are exit 2 ("refused"), never a crash with exit 1: exit 1 means
 // validate-data findings (manual-offer.mjs) or a gate violation (class-a-offline.mjs). An internal
-// error of class-a-offline.mjs is exit 4 ("internal error: …"), neither 1 nor 2. No network;
+// error of any of the scripts is exit 4 ("internal error: …"), neither 1 nor 2. No network;
 // none of these cases reaches data/.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it, mock } from 'node:test';
 import { main, runOffline } from './class-a-offline.mjs';
-import { main as inwxCsvMain } from './inwx-csv.mjs';
+import { compareCsv, main as inwxCsvMain } from './inwx-csv.mjs';
 import { REPO_ROOT, Refusal, internalErrorLine } from './lib.mjs';
 import { main as manualOfferMain } from './manual-offer.mjs';
 
@@ -250,9 +250,44 @@ describe('inwx-csv.mjs: an internal error is exit 4, never 1', () => {
     assert.doesNotMatch(r.lines[0], /\n|\s{4}at /);
   });
 
-  it('errors of the comparison itself stay exit 2 "CSV refused" (codes unchanged)', async () => {
-    const r = await mainWith(throwing(new Error('unexpected CSV header ["a"]')));
+  it('a Refusal of the comparison stays exit 2 "CSV refused"', async () => {
+    const r = await mainWith(throwing(new Refusal('unexpected CSV header ["a"]')));
     assert.deepEqual(r, { code: 2, lines: ['CSV refused: unexpected CSV header ["a"]'] });
+  });
+
+  it('any other error of the comparison is exit 4, not "CSV refused" (2 before the narrowing)', async () => {
+    const r = await mainWith(
+      throwing(new TypeError("Cannot read properties of undefined (reading 'unit')")),
+    );
+    assert.deepEqual(r, {
+      code: 4,
+      lines: ["internal error: Cannot read properties of undefined (reading 'unit')"],
+    });
+  });
+
+  it('a missing build is exit 4 with the build hint (the real comparison, an empty root)', async () => {
+    const empty = mkdtempSync(join(dir, 'root-'));
+    const r = await mainWith((bytes, opts) =>
+      compareCsv(bytes, { ...opts, fetchedAt: '2026-11-20T08:00:00Z', root: empty }),
+    );
+    assert.deepEqual(r, {
+      code: 4,
+      lines: [
+        'internal error: scraper/dist/run.js not found: run "npm ci" and "npm run typecheck" in the repository first',
+      ],
+    });
+  });
+
+  it('a CSV file that cannot be read stays exit 2, and the comparison is not called', async () => {
+    const r = await mainWith(throwing(new Error('never called')), [
+      '--csv',
+      missing,
+      '--tlds',
+      'de',
+    ]);
+    assert.equal(r.code, 2);
+    assert.equal(r.lines.length, 1);
+    assert.match(r.lines[0], /^CSV refused: ENOENT/);
   });
 
   it('gate hits stay exit 3, no hits exit 0', async () => {

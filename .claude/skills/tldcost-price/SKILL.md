@@ -113,7 +113,7 @@ INWX stays maintainer-only (the terms check for automated access is still open).
      --fetched-at 2026-11-28T08:00:00Z --tlds de,com,org --format pr
    ```
 
-   The script reads only the saved file, makes no request and writes nothing. It prints every difference, the sha256 of the CSV and every hit of the scraper's 30 % rule. Exit codes: 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, changed header), 3 gate hits, 4 internal error (see "Exit codes" below).
+   The script reads only the saved file, makes no request and writes nothing. It prints every difference, the sha256 of the CSV and every hit of the scraper's 30 % rule. Exit codes: 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, a bad `--fetched-at`, a changed header, a short or duplicate row), 3 gate hits, 4 internal error (for example the build is missing or a stored offer is broken; see "Exit codes" below).
 3. **The CSV registration price („Neu-Registrierung“) is never used.** The CSV mixes promo prices into it without marking them, and has no regular first-year price and no promo dates. First-year prices and promos go through the manual route with a verbatim quote: `manual-offer.mjs` with `register`, optionally `register_regular` and `promo`. For INWX it refuses `renew`, `transfer`, `setup`, terms and `vat_rate_bp` (they stay as stored or come from the CSV comparison), and it refuses a currency, VAT mode or unit other than the stored offer's (INWX offers are net, per year).
 4. The weekly update of the repository keeps maintaining the INWX offers; it may replace a hand entry in its next run.
 

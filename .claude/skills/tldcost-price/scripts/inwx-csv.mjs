@@ -20,14 +20,17 @@
 // the registration column, which this route must never do, and the adapter stays unchanged.
 // The 30 % rule is the scraper's own gate (scraper/dist/run.js), applied to the stored offer with
 // only renewal and transfer_in replaced.
-// Exit 0 = compared, no gate hit; 2 = input refused; 3 = gate hits (human check needed);
-// 4 = internal error (one line "internal error: …"). Table of all scripts: SKILL.md, "Exit codes".
+// Exit 0 = compared, no gate hit; 2 = input refused (bad usage, a CSV file that cannot be read,
+// fetched-at, a changed CSV header, a short or duplicate row); 3 = gate hits (human check needed);
+// 4 = internal error, for example a missing build or a broken stored offer (one line
+// "internal error: …"). Table of all scripts: SKILL.md, "Exit codes".
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   REPO_ROOT,
+  Refusal,
   csvOnlyRule,
   exitOnInternalError,
   formatAmount,
@@ -53,7 +56,7 @@ const fields = (line) => line.split(';').map((f) => f.trim().replace(/^"(.*)"$/,
 
 /**
  * Rows of the CSV by TLD: { transfer, transferPeriod, renewal, createPeriod, renewalPeriod } as
- * text. The registration price is not returned. Throws on a changed header, a short row or a
+ * text. The registration price is not returned. Refuses (Refusal) a changed header, a short row or a
  * duplicate TLD (fail closed).
  */
 export function parseCsv(text) {
@@ -63,14 +66,14 @@ export function parseCsv(text) {
     .filter((l) => l.trim());
   const header = fields(lines[0] ?? '');
   if (CSV_HEADER.some((h, i) => header[i] !== h)) {
-    throw new Error(`unexpected CSV header ${JSON.stringify(header.slice(0, 7))}`);
+    throw new Refusal(`unexpected CSV header ${JSON.stringify(header.slice(0, 7))}`);
   }
   const rows = new Map();
   for (const line of lines.slice(1)) {
     const f = fields(line);
-    if (f.length < CSV_HEADER.length) throw new Error(`short CSV row ${JSON.stringify(line)}`);
+    if (f.length < CSV_HEADER.length) throw new Refusal(`short CSV row ${JSON.stringify(line)}`);
     const [tld, , createPeriod, transfer, transferPeriod, renewal, renewalPeriod] = f;
-    if (rows.has(tld)) throw new Error(`duplicate CSV row ${tld}`);
+    if (rows.has(tld)) throw new Refusal(`duplicate CSV row ${tld}`);
     rows.set(tld, { createPeriod, transfer, transferPeriod, renewal, renewalPeriod });
   }
   return rows;
@@ -80,7 +83,8 @@ export function parseCsv(text) {
  * Compares the CSV with the stored offers of the given TLDs. Returns { csv_url, fetched_at,
  * evidence_hash, tlds: [...], gate: [...] }; per TLD a status (compared, not-listed, skipped,
  * not-comparable, failed) and for compared TLDs the fields renewal and transfer_in with stored and
- * CSV value. Writes nothing.
+ * CSV value. Writes nothing. Bad input (fetched-at, the CSV header and rows) is a Refusal; any other
+ * error (a missing build, a broken stored offer) is not.
  */
 export async function compareCsv(
   bytes,
@@ -88,10 +92,10 @@ export async function compareCsv(
 ) {
   const rule = csvOnlyRule('inwx');
   if (!DATE_TIME.test(String(fetchedAt ?? '')) || Number.isNaN(Date.parse(fetchedAt))) {
-    throw new Error('fetched-at must be UTC like 2026-11-28T08:15:00Z (when the CSV was saved)');
+    throw new Refusal('fetched-at must be UTC like 2026-11-28T08:15:00Z (when the CSV was saved)');
   }
   if (Date.parse(fetchedAt) > now.getTime() + 5 * 60000) {
-    throw new Error('fetched-at is in the future');
+    throw new Refusal('fetched-at is in the future');
   }
   const { gate } = await repoModule('scraper/dist/run.js', root);
   const { toCents } = await repoModule('scraper/dist/money.js', root);
@@ -209,9 +213,9 @@ const USAGE =
   'usage: inwx-csv.mjs --csv <saved.csv> --fetched-at <UTC> --tlds a,b [--format json|pr] [--data-dir DIR]';
 
 /**
- * Exit 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, any error of the
- * comparison), 3 gate hits, 4 internal error after the comparison (one line "internal error: …"),
- * never a crash with exit 1. `deps.compareCsv` is replaceable for tests.
+ * Exit 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, a Refusal of the
+ * comparison), 3 gate hits, 4 internal error (any other error, one line "internal error: …"), never a
+ * crash with exit 1. `deps.compareCsv` is replaceable for tests.
  */
 export function main(argv, deps = {}) {
   return exitOnInternalError(() => checkedMain(argv, deps.compareCsv ?? compareCsv));
@@ -238,9 +242,16 @@ async function checkedMain(argv, compareCsvImpl) {
     console.error(USAGE);
     return 2;
   }
+  let bytes;
+  try {
+    bytes = readFileSync(resolve(values.csv));
+  } catch (err) {
+    console.error(`CSV refused: ${err.message}`);
+    return 2;
+  }
   let result;
   try {
-    result = await compareCsvImpl(readFileSync(resolve(values.csv)), {
+    result = await compareCsvImpl(bytes, {
       tlds: values.tlds
         .split(',')
         .map((t) => t.trim())
@@ -249,6 +260,7 @@ async function checkedMain(argv, compareCsvImpl) {
       ...(values['data-dir'] ? { dataDir: resolve(values['data-dir']) } : {}),
     });
   } catch (err) {
+    if (!(err instanceof Refusal)) throw err;
     console.error(`CSV refused: ${err.message}`);
     return 2;
   }

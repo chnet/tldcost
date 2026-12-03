@@ -126,7 +126,7 @@ export class HttpClient {
       const path = layers.length > 0 ? layers.join('+') : contentEncoding ? 'fetch' : undefined;
       if (path) {
         this.log(
-          `${current.href}: decode path ${path} (Content-Encoding: ${contentEncoding ?? 'none'})`,
+          `${current.href}: decode path ${path} (Content-Encoding: ${logEncoding(contentEncoding)})`,
         );
       }
       return {
@@ -236,6 +236,17 @@ export function retryAfterMs(header: string | null, nowMs: number): number | und
  * largest source page in the test fixtures is about 76 kB.
  */
 export const MAX_DECODED_BYTES = 20 * 1024 * 1024;
+
+/** Longest Content-Encoding value the decode path log line shows; a longer one is cut and ends in "…". */
+export const MAX_LOGGED_ENCODING = 64;
+
+export function logEncoding(contentEncoding: string | null): string {
+  if (contentEncoding === null) return 'none';
+  return contentEncoding.length > MAX_LOGGED_ENCODING
+    ? `${contentEncoding.slice(0, MAX_LOGGED_ENCODING)}…`
+    : contentEncoding;
+}
+
 /**
  * Reads a response body with at most MAX_DECODED_BYTES, chunk by chunk. This also caps what fetch
  * itself inflated for a Content-Encoding (gzip, deflate, br), which decodeBody never sees as

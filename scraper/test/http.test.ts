@@ -10,7 +10,9 @@ import {
   HttpError,
   isGzip,
   isZlib,
+  logEncoding,
   MAX_DECODED_BYTES,
+  MAX_LOGGED_ENCODING,
   productToken,
   retryAfterMs,
 } from '../src/http.js';
@@ -279,6 +281,26 @@ describe('HttpClient: compressed bodies', () => {
         `https://z.example/x: decode path fetch (Content-Encoding: ${ce})`,
       ]);
     }
+  });
+
+  it('cuts a long Content-Encoding value in the log line to 64 characters plus "…"', async () => {
+    const at64 = 'gzip, ' + 'x'.repeat(58);
+    const long = 'gzip, ' + 'y'.repeat(300);
+    expect(at64).toHaveLength(MAX_LOGGED_ENCODING);
+    expect(logEncoding(null)).toBe('none');
+    expect(logEncoding(at64)).toBe(at64);
+    expect(logEncoding(at64 + 'z')).toBe(`${at64}…`);
+    const { http, lines } = withLog({
+      'https://z.example/a': { body: JSON_TEXT, headers: { 'content-encoding': at64 } },
+      'https://z.example/b': { body: JSON_TEXT, headers: { 'content-encoding': long } },
+    });
+    await http.get('https://z.example/a');
+    await http.get('https://z.example/b');
+    expect(lines).toEqual([
+      `https://z.example/a: decode path fetch (Content-Encoding: ${at64})`,
+      `https://z.example/b: decode path fetch (Content-Encoding: gzip, ${'y'.repeat(58)}…)`,
+    ]);
+    expect(lines[1]).not.toContain('y'.repeat(59));
   });
 
   it('logs no decode path for a plain body without Content-Encoding, and never body content', async () => {

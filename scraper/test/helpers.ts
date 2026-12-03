@@ -5,10 +5,15 @@ import { HttpClient, type HttpOptions } from '../src/http.js';
 export const UA = 'tldcost-bot/0.0.0 (+https://tldcost.io/methodik/)';
 export const fixture = (p: string): string =>
   readFileSync(join(import.meta.dirname, 'fixtures', p), 'utf8');
+/** A binary fixture (for example a gzip body), byte for byte. */
+export const fixtureBytes = (p: string): Uint8Array =>
+  new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', p)));
 
 export interface Route {
   status?: number;
   body?: string;
+  /** Raw body bytes; wins over `body`. The stand-in never decodes them (no transfer decoding). */
+  bytes?: Uint8Array;
   headers?: Record<string, string>;
 }
 export type Routes = Record<string, Route | Route[] | Error>;
@@ -24,7 +29,7 @@ export function fakeFetch(routes: Routes) {
     if (Array.isArray(route)) route = route.length > 1 ? route.shift() : route[0];
     const r = route ?? { status: 404, body: 'not found' };
     // bytes, not a string: a string body would add a default content-type
-    return new Response(new TextEncoder().encode(r.body ?? ''), {
+    return new Response(r.bytes ?? new TextEncoder().encode(r.body ?? ''), {
       status: r.status ?? 200,
       headers: r.headers ?? {},
     });

@@ -6,6 +6,9 @@
 #   2026-11-28, docs/decisions.md).
 # - npm: one root entry covers all workspaces (packages/*, site, scraper, infra) through the root
 #   package-lock.json.
+# - npm /tools/lhci: Lighthouse CI has its own package-lock.json outside the workspaces, so the root
+#   entry does not cover it. Monthly and one grouped pull request at most: a CI tool, and every
+#   pull request runs the site job. Security updates come regardless of this entry.
 # - @types/node: no major updates. The types must match the Node runtime (.nvmrc, workflows and
 #   engines use Node 24); newer types would allow APIs that Node 24 does not have. Raise the major
 #   together with the runtime.
@@ -40,6 +43,19 @@ updates:
         dependency-type: development
       prod:
         dependency-type: production
+
+  - package-ecosystem: npm
+    directory: /tools/lhci
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: chore(deps)
+    open-pull-requests-limit: 1
+    groups:
+      lhci:
+        patterns: ['*']
 
   - package-ecosystem: github-actions
     directory: /

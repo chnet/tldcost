@@ -7,7 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STANDALONE_LOCK_DIRS } from './lib/dependabot-exemption.mjs';
@@ -26,12 +27,16 @@ const LOCKFILES = [
 /** Lockfile names in git. npm reads an npm-shrinkwrap.json in place of a package-lock.json. */
 const LOCK_PATTERNS = ['*package-lock.json', '*npm-shrinkwrap.json'];
 
-/** Lockfiles tracked in git, at any depth. */
-const TRACKED = execFileSync('git', ['ls-files', '--', ...LOCK_PATTERNS], { cwd: ROOT })
-  .toString()
-  .split('\n')
-  .filter(Boolean)
-  .sort();
+/** Lockfiles tracked in the git repository at `cwd`, at any depth, sorted. */
+function trackedLockfiles(cwd) {
+  return execFileSync('git', ['ls-files', '--', ...LOCK_PATTERNS], { cwd })
+    .toString()
+    .split('\n')
+    .filter(Boolean)
+    .sort();
+}
+
+const TRACKED = trackedLockfiles(ROOT);
 
 /** Package name of a lockfile key: the part after the last `node_modules/` (scoped names kept). */
 function packageName(key) {
@@ -115,6 +120,34 @@ test('unexpectedInstallScripts: a lockfile without a packages map fails instead 
     /without a packages map/,
   );
   assert.throws(() => unexpectedInstallScripts({ packages: {} }), /lockfileVersion undefined/);
+});
+
+test('trackedLockfiles: finds package-lock.json and npm-shrinkwrap.json at any depth', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'install-scripts-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    const files = [
+      'package-lock.json',
+      'npm-shrinkwrap.json',
+      'tools/x/package-lock.json',
+      'tools/y/npm-shrinkwrap.json',
+      'package.json',
+      'shrinkwrap.json',
+    ];
+    for (const f of files) {
+      mkdirSync(join(dir, dirname(f)), { recursive: true });
+      writeFileSync(join(dir, f), '{}\n');
+    }
+    execFileSync('git', ['add', '--', ...files], { cwd: dir });
+    assert.deepEqual(trackedLockfiles(dir), [
+      'npm-shrinkwrap.json',
+      'package-lock.json',
+      'tools/x/package-lock.json',
+      'tools/y/npm-shrinkwrap.json',
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('every lockfile in the repository is checked', () => {

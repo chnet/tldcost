@@ -1,7 +1,7 @@
 // Shared helpers of the tldcost-price skill scripts. They reuse the repository's own code (scraper
 // merge and gate, validate-data) instead of copying it, so the skill cannot drift from the data rules.
 // Needs a checkout with `npm ci` and a build (`npm run typecheck` builds packages/core and scraper).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -9,6 +9,47 @@ export const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO_ROOT = resolve(SKILL_DIR, '..', '..', '..');
 
 export const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+/**
+ * The stderr line for a --data-dir that is not an existing directory, or undefined when it is one.
+ * One rule for every script: such a --data-dir is refused (exit 2), never read as an empty data/.
+ * An empty value (`--data-dir ""`, e.g. from a variable that was never set) is refused too: it
+ * would resolve to the working directory, or a caller would fall back to the real data/.
+ */
+export function dataDirRefusal(raw, dir = resolve(raw)) {
+  if (raw === '') return 'data-dir refused: "": an empty value is not a directory';
+  return existsSync(dir) && statSync(dir).isDirectory()
+    ? undefined
+    : `data-dir refused: ${raw}: not a directory`;
+}
+
+/**
+ * A stored offer of data/, or undefined when the file does not exist. Fail closed on anything else:
+ * a file that cannot be read, is not valid JSON or is not a JSON object throws a plain Error (an
+ * internal error, exit 4), so corrupt data never reads as "no stored offer". The message names the
+ * file (`label`), never its contents.
+ */
+export function readStoredOffer(file, label) {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err?.code === 'ENOENT') return undefined;
+    throw new Error(`stored offer ${label} cannot be read (${err?.code ?? 'unknown error'})`, {
+      cause: err,
+    });
+  }
+  let offer;
+  try {
+    offer = JSON.parse(text);
+  } catch {
+    throw new Error(`stored offer ${label} is not valid JSON`);
+  }
+  if (offer === null || typeof offer !== 'object' || Array.isArray(offer)) {
+    throw new Error(`stored offer ${label} is not a JSON object`);
+  }
+  return offer;
+}
 
 /**
  * A deliberate refusal of the input (exit 2). Any other error that reaches a script's main() is an

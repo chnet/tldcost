@@ -5,7 +5,7 @@
 // none of these cases reaches data/.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it, mock } from 'node:test';
@@ -276,6 +276,56 @@ describe('inwx-csv.mjs: an internal error is exit 4, never 1', () => {
         'internal error: scraper/dist/run.js not found: run "npm ci" and "npm run typecheck" in the repository first',
       ],
     });
+  });
+
+  it('a --data-dir that is missing or a file is refused (exit 2) like class-a-offline, before any read', async () => {
+    const neverCalled = throwing(new Error('never called'));
+    for (const d of [join(dir, 'no-such-dir'), badJson]) {
+      const r = await mainWith(neverCalled, [...ARGS, '--data-dir', d]);
+      assert.deepEqual(r, { code: 2, lines: [`data-dir refused: ${d}: not a directory`] });
+    }
+    // the same line from both scripts
+    const cao = run('class-a-offline.mjs', [
+      '--provider',
+      'strato',
+      '--tlds',
+      'io',
+      '--routes',
+      ROUTES,
+      '--data-dir',
+      badJson,
+    ]);
+    assert.equal(cao.stderr, `data-dir refused: ${badJson}: not a directory\n`);
+    // an existing directory with providers/inwx.json passes the check
+    const data = mkdtempSync(join(dir, 'data-'));
+    mkdirSync(join(data, 'providers'));
+    writeFileSync(join(data, 'providers', 'inwx.json'), '{}');
+    const ok = await mainWith(async () => ({ gate: [] }), [...ARGS, '--data-dir', data]);
+    assert.deepEqual(ok, { code: 0, lines: [] });
+  });
+
+  it('--data-dir "" is refused (exit 2), never read as the real data dir', async () => {
+    const r = await mainWith(throwing(new Error('never called')), [...ARGS, '--data-dir', '']);
+    assert.deepEqual(r, {
+      code: 2,
+      lines: ['data-dir refused: "": an empty value is not a directory'],
+    });
+  });
+
+  it('a directory without providers/inwx.json is refused (exit 2) like class-a-offline', async () => {
+    const neverCalled = throwing(new Error('never called'));
+    const empty = mkdtempSync(join(dir, 'empty-data-'));
+    const notAFile = mkdtempSync(join(dir, 'dir-provider-'));
+    mkdirSync(join(notAFile, 'providers', 'inwx.json'), { recursive: true });
+    for (const d of [empty, notAFile]) {
+      const r = await mainWith(neverCalled, [...ARGS, '--data-dir', d]);
+      assert.deepEqual(r, {
+        code: 2,
+        lines: [
+          `data-dir refused: ${d}: no providers/inwx.json in the data dir, nothing was compared`,
+        ],
+      });
+    }
   });
 
   it('a CSV file that cannot be read stays exit 2, and the comparison is not called', async () => {

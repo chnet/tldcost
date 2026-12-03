@@ -244,6 +244,43 @@ describe('compareCsv', () => {
     );
   });
 
+  it('a corrupt stored offer fails closed; only a missing file is "no stored offer"', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-stored-'));
+    try {
+      const dataDir = join(tmp, 'data');
+      const offers = join(dataDir, 'offers', 'inwx');
+      mkdirSync(offers, { recursive: true });
+      const internal = (message) => (err) => !(err instanceof Refusal) && err.message === message;
+      // no file at all: still a status, no error
+      const none = await compare(['de'], { dataDir });
+      assert.deepEqual(none.tlds, [
+        { tld: 'de', status: 'not-comparable', reason: 'no stored offer' },
+      ]);
+      for (const [text, why] of [
+        ['{"secret-offer-data": ', 'is not valid JSON'],
+        ['', 'is not valid JSON'],
+        ['[]', 'is not a JSON object'],
+        ['null', 'is not a JSON object'],
+        ['"x"', 'is not a JSON object'],
+      ]) {
+        writeFileSync(join(offers, 'de.json'), text);
+        await assert.rejects(
+          compare(['de'], { dataDir }),
+          internal(`stored offer offers/inwx/de.json ${why}`),
+          JSON.stringify(text),
+        );
+      }
+      rmSync(join(offers, 'de.json'));
+      mkdirSync(join(offers, 'de.json'));
+      await assert.rejects(
+        compare(['de'], { dataDir }),
+        internal('stored offer offers/inwx/de.json cannot be read (EISDIR)'),
+      );
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('a missing build or a broken stored offer is no Refusal (exit 4, not 2)', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-internal-'));
     try {
@@ -256,7 +293,16 @@ describe('compareCsv', () => {
       writeFileSync(join(tmp, 'data', 'offers', 'inwx', 'de.json'), BROKEN_OFFER);
       await assert.rejects(
         compare(['de'], { dataDir: join(tmp, 'data') }),
-        internal(/reading 'unit'/),
+        internal(/^Cannot read properties of undefined \(reading 'unit'\)$/),
+      );
+      // the same with "price": null (w2 N1)
+      writeFileSync(
+        join(tmp, 'data', 'offers', 'inwx', 'de.json'),
+        JSON.stringify({ ...JSON.parse(BROKEN_OFFER), price: null }),
+      );
+      await assert.rejects(
+        compare(['de'], { dataDir: join(tmp, 'data') }),
+        internal(/^Cannot read properties of null \(reading 'unit'\)$/),
       );
     } finally {
       rmSync(tmp, { recursive: true, force: true });
@@ -423,10 +469,41 @@ describe('inwx-csv CLI', () => {
     }
   });
 
+  it('exit 4 for a corrupt stored offer, one line, no contents (it read as "no stored offer" before)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-'));
+    try {
+      mkdirSync(join(dir, 'offers', 'inwx'), { recursive: true });
+      mkdirSync(join(dir, 'providers'));
+      writeFileSync(
+        join(dir, 'providers', 'inwx.json'),
+        readFileSync(join(REPO_ROOT, 'data', 'providers', 'inwx.json')),
+      );
+      writeFileSync(join(dir, 'offers', 'inwx', 'de.json'), '{"secret-offer-data": ');
+      const r = spawnSync(
+        process.execPath,
+        [cli, '--data-dir', dir, '--csv', CSV_FILE, '--fetched-at', SAVED_PAST, '--tlds', 'de'],
+        { encoding: 'utf8' },
+      );
+      assert.equal(r.status, 4, r.stderr);
+      assert.equal(
+        r.stderr,
+        'internal error: stored offer offers/inwx/de.json is not valid JSON\n',
+      );
+      assert.equal(r.stdout, '');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('exit 4 for a broken stored offer, one line and no stack (exit 2 before the narrowing)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-'));
     try {
       mkdirSync(join(dir, 'offers', 'inwx'), { recursive: true });
+      mkdirSync(join(dir, 'providers'));
+      writeFileSync(
+        join(dir, 'providers', 'inwx.json'),
+        readFileSync(join(REPO_ROOT, 'data', 'providers', 'inwx.json')),
+      );
       writeFileSync(join(dir, 'offers', 'inwx', 'de.json'), BROKEN_OFFER);
       const r = spawnSync(
         process.execPath,

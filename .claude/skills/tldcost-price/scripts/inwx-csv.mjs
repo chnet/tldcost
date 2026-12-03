@@ -20,11 +20,11 @@
 // the registration column, which this route must never do, and the adapter stays unchanged.
 // The 30 % rule is the scraper's own gate (scraper/dist/run.js), applied to the stored offer with
 // only renewal and transfer_in replaced.
-// Exit 0 = compared, no gate hit; 2 = input refused (bad usage, a CSV file that cannot be read,
-// fetched-at, a changed CSV header, a short or duplicate row); 3 = gate hits (human check needed);
-// 4 = internal error, for example a missing build or a broken stored offer (one line
+// Exit 0 = compared, no gate hit; 2 = input refused (bad usage, a CSV file that cannot be read, a
+// --data-dir that is empty, not a directory or without providers/inwx.json, fetched-at, a changed CSV header, a short or duplicate row); 3 = gate hits (human check needed);
+// 4 = internal error, for example a missing build or a broken or corrupt stored offer (one line
 // "internal error: …"). Table of all scripts: SKILL.md, "Exit codes".
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -32,9 +32,10 @@ import {
   REPO_ROOT,
   Refusal,
   csvOnlyRule,
+  dataDirRefusal,
   exitOnInternalError,
   formatAmount,
-  readJson,
+  readStoredOffer,
   repoModule,
 } from './lib.mjs';
 
@@ -123,10 +124,9 @@ export async function compareCsv(
       continue;
     }
     const file = join(dataDir, 'offers', 'inwx', `${tld}.json`);
-    let stored;
-    try {
-      stored = readJson(file);
-    } catch {
+    // only a missing file is "no stored offer"; a corrupt one is an internal error (exit 4)
+    const stored = readStoredOffer(file, `offers/inwx/${tld}.json`);
+    if (!stored) {
       out.push({ tld, status: 'not-comparable', reason: 'no stored offer' });
       continue;
     }
@@ -213,8 +213,8 @@ const USAGE =
   'usage: inwx-csv.mjs --csv <saved.csv> --fetched-at <UTC> --tlds a,b [--format json|pr] [--data-dir DIR]';
 
 /**
- * Exit 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, a Refusal of the
- * comparison), 3 gate hits, 4 internal error (any other error, one line "internal error: …"), never a
+ * Exit 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, a --data-dir that
+ * is not a directory, a Refusal of the comparison), 3 gate hits, 4 internal error (any other error, one line "internal error: …"), never a
  * crash with exit 1. `deps.compareCsv` is replaceable for tests.
  */
 export function main(argv, deps = {}) {
@@ -242,6 +242,25 @@ async function checkedMain(argv, compareCsvImpl) {
     console.error(USAGE);
     return 2;
   }
+  // a --data-dir that does not exist (or is empty, "") would read as "no stored offer" for every TLD;
+  // checked for presence, not truthiness, so "" never falls back to the real data/
+  const dataDirGiven = values['data-dir'] !== undefined;
+  const dataDirRefused = dataDirGiven && dataDirRefusal(values['data-dir']);
+  if (dataDirRefused) {
+    console.error(dataDirRefused);
+    return 2;
+  }
+  // a directory without the INWX provider file is no data dir either (class-a-offline refuses the
+  // same case): every TLD would read as "no stored offer"
+  if (dataDirGiven) {
+    const providerFile = join(resolve(values['data-dir']), 'providers', 'inwx.json');
+    if (!(existsSync(providerFile) && statSync(providerFile).isFile())) {
+      console.error(
+        `data-dir refused: ${values['data-dir']}: no providers/inwx.json in the data dir, nothing was compared`,
+      );
+      return 2;
+    }
+  }
   let bytes;
   try {
     bytes = readFileSync(resolve(values.csv));
@@ -257,7 +276,7 @@ async function checkedMain(argv, compareCsvImpl) {
         .map((t) => t.trim())
         .filter(Boolean),
       fetchedAt: values['fetched-at'],
-      ...(values['data-dir'] ? { dataDir: resolve(values['data-dir']) } : {}),
+      ...(dataDirGiven ? { dataDir: resolve(values['data-dir']) } : {}),
     });
   } catch (err) {
     if (!(err instanceof Refusal)) throw err;

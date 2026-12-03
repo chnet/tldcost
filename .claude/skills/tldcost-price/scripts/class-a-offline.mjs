@@ -15,7 +15,7 @@
 // missing --data-dir, a provider outside the classes automatic and automatic_maintainer_only, a
 // csv_only provider), 3 = not used here (gate hits of manual-offer.mjs and inwx-csv.mjs),
 // 4 = internal error (the script broke, e.g. no build). Every code other than 0 is a failure.
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -24,6 +24,7 @@ import {
   REPO_ROOT,
   Refusal,
   csvOnlyRule,
+  dataDirRefusal,
   exitOnInternalError,
   providerClass,
   readJson,
@@ -149,8 +150,9 @@ async function checkedMain(argv, runOfflineImpl) {
     return 2;
   }
   const dataDir = values['data-dir'] && resolve(values['data-dir']);
-  if (dataDir && !(existsSync(dataDir) && statSync(dataDir).isDirectory())) {
-    console.error(`data-dir refused: ${values['data-dir']}: not a directory`);
+  const dataDirRefused = dataDir && dataDirRefusal(values['data-dir'], dataDir);
+  if (dataDirRefused) {
+    console.error(dataDirRefused);
     return 2;
   }
   let run;

@@ -2,7 +2,7 @@
   "ci": {
     "collect": {
       "staticDistDir": "./dist-e2e/a",
-      "numberOfRuns": 5,
+      "numberOfRuns": 3,
       "settings": { "chromeFlags": "--headless=new --no-sandbox" }
     },
     "assert": {

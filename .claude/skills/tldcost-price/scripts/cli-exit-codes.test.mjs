@@ -242,6 +242,20 @@ describe('manual-offer.mjs: an internal error is exit 4, never 1 (validate-data 
     assert.deepEqual(r, { code: 4, lines: ['internal error: SyntaxError (contents not shown)'] });
   });
 
+  it('--data-dir "" is refused (exit 2) before the reading is built, so nothing is written', async () => {
+    const r = await mainWith(throwing(new Error('never called')), [
+      reading,
+      '--data-dir',
+      '',
+      '--write',
+      '--human-checked',
+    ]);
+    assert.deepEqual(r, {
+      code: 2,
+      lines: ['data-dir refused: "": an empty value is not a directory'],
+    });
+  });
+
   it('a refused reading stays exit 2 and bad usage stays exit 2', async () => {
     const refused = await mainWith(async () => ({ ok: false, errors: ['no'] }));
     assert.deepEqual(refused, { code: 2, lines: ['Reading refused:\n  - no'] });

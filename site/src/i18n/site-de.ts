@@ -90,6 +90,24 @@ export const siteDe = {
   },
   pages: {
     /**
+     * Meta descriptions of the text pages from docs/pages/ (TextPage.astro), by slug. A slug without
+     * an entry falls back to "tldcost: <title>". Only the meta tag, never the page text.
+     */
+    text: {
+      descriptions: {
+        methodik:
+          'Wie tldcost Domainpreise erhebt, prüft und vergleicht: Quellen, Sortierung, Gesamtkosten über 2, 3 und 5 Jahre, Aktionspreise und Umsatzsteuer.',
+        lizenz:
+          'Lizenzen bei tldcost: Preisdaten und API unter CC BY 4.0 mit Vorschlag zur Namensnennung, Code unter Apache 2.0, dazu Schriften und Flaggen.',
+        changelog:
+          'Änderungen an tldcost: wo die Datenänderungen stehen, welche Arten von Änderungen es gibt und was sich an der Methodik geändert hat.',
+        impressum:
+          'Impressum von tldcost: Angaben zum Anbieter, Kontakt und Verantwortlicher für den Inhalt des offenen Preisvergleichs für Domains.',
+        datenschutz:
+          'Datenschutzerklärung von tldcost: keine Cookies, kein Tracking; welche Daten beim Besuch verarbeitet werden und welche Rechte Sie haben.',
+      } as Record<string, string>,
+    },
+    /**
      * At the table of the home page and the TLD pages (owner decision 2026-11-28, #27): the order
      * sentence, the prevailing offer, then `lead`, `link` (to the methodology) and `end`.
      */
@@ -110,7 +128,7 @@ export const siteDe = {
     tld: {
       title: (tld: string) => `.${tld}-Domains: Preise und Gesamtkosten im Vergleich | tldcost`,
       description: (tld: string, n: number) =>
-        `Was kostet eine .${tld}-Domain? Preise von ${n} ${n2(n, 'Anbieter', 'Anbietern')} mit Gesamtkosten über 2, 3 und 5 Jahren, Verlängerung und Vertragsbedingungen. Offene Daten, keine Affiliate-Links.`,
+        `Was kostet eine .${tld}-Domain? Preise von ${n} ${n2(n, 'Anbieter', 'Anbietern')} mit Gesamtkosten über 2, 3 und 5 Jahren, Verlängerung und Vertragsbedingungen. Keine Affiliate-Links.`,
       h1: (tld: string) => `.${tld}-Domains: Preise und Gesamtkosten über 2, 3 und 5 Jahre`,
       lead: (tld: string, n: number, oldest: string, newest: string) =>
         `Preise von ${n} ${n2(n, 'Anbieter', 'Anbietern')} für .${tld}. Datenstand ${
@@ -122,7 +140,7 @@ export const siteDe = {
     portfolio: {
       title: 'Portfolio-Rechner: mehrere Domains im Vergleich · tldcost',
       description:
-        'Was kostet ein ganzes Domain-Portfolio über 1, 2, 3 oder 5 Jahre? Gesamtpreis je Anbieter für mehrere Endungen und Anzahlen, neu registriert oder per Transfer. Offene Daten, keine Affiliate-Links.',
+        'Was kostet ein Domain-Portfolio über 1, 2, 3 oder 5 Jahre? Gesamtpreis je Anbieter für mehrere Endungen, neu oder per Transfer. Keine Affiliate-Links.',
       h1: 'Portfolio-Rechner',
       intro:
         'Mehrere Domains, mehrere Endungen: Gib dein Portfolio ein und sieh, was es je Anbieter über den gewählten Zeitraum kostet. Gerechnet wird wie in der Tabelle (Einrichtungsgebühr einmal je Domain, jede fällige Zahlung voll, Methodik). Ein Anbieter ohne eine der Endungen oder ohne nötige Angabe bekommt keinen Gesamtpreis. Maßgeblich ist immer das Angebot auf der Seite des Anbieters.',

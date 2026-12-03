@@ -14,7 +14,10 @@
 // person compared every hit with the source).
 // A reading that turns a known first-year or renewal price into null (unknown) is refused unless
 // --delist gives the reason (for example: the page no longer offers the TLD).
-// Exit 0 = ok, 1 = validate-data findings, 2 = input refused, 3 = gate hits (human check needed).
+// Exit 0 = ok, 1 = validate-data findings, 2 = input refused (also a --data-dir that is not a
+// directory), 3 = gate hits (human check needed), 4 = internal error (one line "internal error: …",
+// for example a stored offer that is not valid JSON: it is never read as a new TLD and never
+// overwritten). Table of all scripts: SKILL.md, "Exit codes".
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -24,12 +27,14 @@ import {
   REPO_ROOT,
   amountInQuote,
   csvOnlyRule,
+  dataDirRefusal,
+  exitOnInternalError,
   formatAmount,
   keepUnknown,
   parseAmount,
   providerClass,
   unsafeChar,
-  readJson,
+  readStoredOffer,
   repoModule,
   loadClasses,
   sourceRule,
@@ -347,11 +352,9 @@ export async function buildManualOffer(
     root,
   );
   const file = join(dataDir, 'offers', provider, `${tld}.json`);
-  let existing;
-  try {
-    existing = readJson(file);
-  } catch {
-    existing = undefined;
+  // only a missing file is a new TLD; a corrupt one throws (exit 4) and is never overwritten
+  const existing = readStoredOffer(file, `offers/${provider}/${tld}.json`);
+  if (!existing) {
     warnings.push(
       `no stored offer ${provider}/${tld}: a new TLD needs a maintainer check of the provider page`,
     );
@@ -622,9 +625,16 @@ export function issueForms(result) {
 const USAGE =
   'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]';
 
-export async function main(argv) {
-  // bad usage and an unreadable reading are exit 2 ("input refused"), never a crash with exit 1,
-  // which means validate-data findings
+/**
+ * Exit 0 ok, 1 validate-data findings, 2 input refused (bad usage and an unreadable reading too),
+ * 3 gate hits, 4 internal error (one line "internal error: …"), never a crash with exit 1.
+ * `deps.buildManualOffer` is replaceable for tests.
+ */
+export function main(argv, deps = {}) {
+  return exitOnInternalError(() => checkedMain(argv, deps.buildManualOffer ?? buildManualOffer));
+}
+
+async function checkedMain(argv, buildManualOfferImpl) {
   let values, positionals;
   try {
     ({ values, positionals } = parseArgs({
@@ -646,7 +656,14 @@ export async function main(argv) {
     console.error(USAGE);
     return 2;
   }
-  const opts = values['data-dir'] ? { dataDir: resolve(values['data-dir']) } : {};
+  // a --data-dir that does not exist would read every offer as a new TLD
+  // presence, not truthiness: "" is refused and never falls back to the real data/
+  const dataDirRefused = values['data-dir'] !== undefined && dataDirRefusal(values['data-dir']);
+  if (dataDirRefused) {
+    console.error(dataDirRefused);
+    return 2;
+  }
+  const opts = values['data-dir'] !== undefined ? { dataDir: resolve(values['data-dir']) } : {};
   let reading;
   try {
     reading = JSON.parse(readFileSync(positionals[0], 'utf8'));
@@ -656,7 +673,7 @@ export async function main(argv) {
     );
     return 2;
   }
-  const result = await buildManualOffer(reading, { ...opts, delist: values.delist });
+  const result = await buildManualOfferImpl(reading, { ...opts, delist: values.delist });
   if (!result.ok) {
     console.error(`Reading refused:\n  - ${result.errors.join('\n  - ')}`);
     return 2;

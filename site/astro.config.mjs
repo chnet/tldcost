@@ -5,6 +5,7 @@ import preact from '@astrojs/preact';
 import { defineConfig } from 'astro/config';
 import externalizeInline from './integrations/externalize-inline.mjs';
 import sitemap from './integrations/sitemap.mjs';
+import thirdPartyLicenses from './integrations/third-party-licenses.mjs';
 import { stripHtmlComments } from './src/lib/strip-html-comments.mjs';
 import { providerSources } from './src/lib/provider-sources.mjs';
 import { repoBlocks } from './src/lib/repo-blocks.mjs';
@@ -38,7 +39,8 @@ export default defineConfig({
   // hashes). Stylesheets are files ('never'); externalize-inline moves what Astro still inlines
   // (island runtime and island style) into files after the build.
   build: { format: 'directory', inlineStylesheets: 'never' },
-  integrations: [preact(), sitemap(), externalizeInline()],
+  // third-party-licenses reads the files externalize-inline writes, so it comes after it
+  integrations: [preact(), sitemap(), externalizeInline(), thirdPartyLicenses()],
   // docs/pages/*.md: reviewer notes in HTML comments never reach the build; tables become
   // focusable scroll regions; tldcost:report/... and tldcost:repo/... links and the
   // :::nur-oeffentlich / :::nur-privat blocks follow REPORT_VIA and REPO_PUBLIC (src/lib/report.mjs);

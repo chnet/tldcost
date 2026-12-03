@@ -86,7 +86,7 @@ Tell the person before the first step:
    node .claude/skills/tldcost-price/scripts/manual-offer.mjs reading.json --format issue
    ```
 
-   The script builds the offer with the scraper's own merge (stored contract, features and promo limits stay), runs `scripts/validate-data.mjs` on a temporary copy of `data/` and applies the scraper's 30 % rule. Exit codes: 0 ok, 1 validate-data findings, 2 input refused (also bad usage or a reading file that is missing or not JSON), 3 gate hits (unless `--human-checked` is given). `--data-dir DIR` checks against another copy of `data/` (tests, maintainers).
+   The script builds the offer with the scraper's own merge (stored contract, features and promo limits stay), runs `scripts/validate-data.mjs` on a temporary copy of `data/` and applies the scraper's 30 % rule. Exit codes: 0 ok, 1 validate-data findings, 2 input refused (also bad usage, a reading file that is missing or not JSON, or a `--data-dir` that is empty or not a directory), 3 gate hits (unless `--human-checked` is given), 4 internal error (for example a stored offer that is not valid JSON: it is never treated as a new TLD and never overwritten; see "Exit codes" below). `--data-dir DIR` checks against another copy of `data/` (tests, maintainers).
 4. **Every gate hit must be shown to the person and copied into the pull request or issue.** A hit means a regular price or renewal changed by more than 30 %, or a setup or transfer fee rose by more than 30 % or from 0. A person must compare it with the source before anything is written.
 5. Hand back:
    - with a fork and a checkout: `--write` writes `data/offers/<provider>/<tld>.json` and the price history; it refuses when there are findings, and needs `--human-checked` when there are gate hits. Then the person opens a pull request with the `--format pr` table and ticks the connection box if they work for the provider;
@@ -113,7 +113,7 @@ INWX stays maintainer-only (the terms check for automated access is still open).
      --fetched-at 2026-11-28T08:00:00Z --tlds de,com,org --format pr
    ```
 
-   The script reads only the saved file, makes no request and writes nothing. It prints every difference, the sha256 of the CSV and every hit of the scraper's 30 % rule. Exit codes: 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, changed header), 3 gate hits.
+   The script reads only the saved file, makes no request and writes nothing. It prints every difference, the sha256 of the CSV and every hit of the scraper's 30 % rule. Exit codes: 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, a `--data-dir` that is empty, not a directory or without `providers/inwx.json`, a bad `--fetched-at`, a changed header, a short or duplicate row), 3 gate hits, 4 internal error (for example the build is missing or a stored offer is broken or not valid JSON; see "Exit codes" below).
 3. **The CSV registration price („Neu-Registrierung“) is never used.** The CSV mixes promo prices into it without marking them, and has no regular first-year price and no promo dates. First-year prices and promos go through the manual route with a verbatim quote: `manual-offer.mjs` with `register`, optionally `register_regular` and `promo`. For INWX it refuses `renew`, `transfer`, `setup`, terms and `vat_rate_bp` (they stay as stored or come from the CSV comparison), and it refuses a currency, VAT mode or unit other than the stored offer's (INWX offers are net, per year).
 4. The weekly update of the repository keeps maintaining the INWX offers; it may replace a hand entry in its next run.
 
@@ -124,9 +124,23 @@ node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato 
   --routes .claude/skills/tldcost-price/examples/strato-routes.json
 ```
 
-This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository. Exit codes: 0 no gate violation, 1 gate violation (the scraper's rule), 2 refused (bad usage, a routes file that is missing or not JSON, a provider outside the classes `automatic` and `automatic_maintainer_only`, or a `csv_only` provider).
+This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository. Exit codes: 0 no gate violation, 1 gate violation (the scraper's rule), 2 refused (bad usage, a routes file that is missing or not JSON, a `--data-dir` that is empty or not a directory, a provider outside the classes `automatic` and `automatic_maintainer_only`, a `csv_only` provider, or a run that failed: a URL without a saved page, a saved file that is missing, a page the adapter refused, or no provider file in the data dir; one line `refused: …` on stderr, and 2 wins over 1), 4 internal error (the script broke, for example the build is missing, or an error thrown out of the adapter as a whole that is not a refused page, such as a TypeError; an error for one TLD is a refused page (2), whatever its type; one line `internal error: …`). 3 is not used by this script. All codes of all scripts: see "Exit codes" below.
 
 **User-Agent for runs by skill users** (owner decision 2026-11-28): `tldcost-skill/0.1.0-user-run (+https://tldcost.io/methodik/)`: its own product token `tldcost-skill`, marked `user-run`, never `tldcost-bot`, which stays for the project's own runs (`SKILL_USER_AGENT` in `scripts/class-a-offline.mjs`). The skill makes no live request today, so the token is only defined, not sent to any provider.
+
+## Exit codes
+
+One table for all scripts of the skill. Every code other than 0 is a failure; a caller must never treat only 1 or 2 as one.
+
+| Code | `manual-offer.mjs` | `inwx-csv.mjs` | `class-a-offline.mjs` |
+|---|---|---|---|
+| 0 | ok | compared without hits | no gate violation |
+| 1 | validate-data findings | not used | gate violation (the scraper's rule) |
+| 2 | input refused | refused | refused (also a run that failed) |
+| 3 | gate hits (unless `--human-checked`) | gate hits | not used |
+| 4 | internal error | internal error | internal error |
+
+Exit 4 means the script broke, not the input (for example the build is missing): one line `internal error: …`, the first line of the message, at most 200 characters, no stack trace and no data contents. No script ends with Node's own crash code 1.
 
 ## Installing (Claude Code)
 

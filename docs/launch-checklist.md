@@ -35,7 +35,7 @@ with and without the operator flag:
 
 `site/tests/e2e/portfolio.spec.ts` checks the same for the portfolio calculator (order and totals).
 
-**Lighthouse budgets** (mobile, fixture build, median of 5 runs):
+**Lighthouse budgets** (mobile, fixture build, median of 3 runs):
 
 - performance score ≥ 0.95;
 - accessibility ≥ 0.95 and best practices ≥ 0.95;

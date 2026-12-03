@@ -12,8 +12,17 @@ import { cspFindings } from './check-csp.mjs';
 import { checkI18n } from './check-i18n.mjs';
 import { lazyChunkFindings } from './check-lazy-chunks.mjs';
 import { PROVIDER_TABLE_PAGES, providerTableFindings } from './check-provider-table.mjs';
+import {
+  ALLOWED_LICENSES,
+  COPYRIGHT_LINE,
+  FILE as LICENSES_FILE,
+  parseLicenses,
+  requiredOutputEntries,
+} from '../integrations/third-party-licenses.mjs';
 
 const SITE = 'https://tldcost.io';
+// site/: astro and its runtime packages are looked up from here (node_modules)
+const SITE_DIR = resolve(import.meta.dirname, '..');
 
 export function htmlFiles(dir) {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -107,6 +116,50 @@ export function budgetFindings(dist, budget = PAGE_BUDGET) {
   return out;
 }
 
+/**
+ * dist/third-party-licenses.txt (integrations/third-party-licenses.mjs) is there and well formed:
+ * at least one entry, each with name, version, an allowed licence and a licence text with a
+ * copyright holder line (not only the "copyright notice" wording of the licence template).
+ * Which packages belong in it is decided by the build step from the client bundle; a shipped
+ * package without a licence text stops the build there. Independent of the build step (and of
+ * the integration order in astro.config.mjs): the package of each _astro/inline.* file and of
+ * each embedded marker in a shipped JS file must be listed (requiredOutputEntries).
+ */
+export function thirdPartyLicenseFindings(dist, fromDir = SITE_DIR) {
+  const file = join(dist, LICENSES_FILE);
+  if (!existsSync(file))
+    return [`${LICENSES_FILE} missing (written by integrations/third-party-licenses.mjs)`];
+  const list = parseLicenses(readFileSync(file, 'utf8'));
+  if (list.length === 0) return [`${LICENSES_FILE}: no package listed`];
+  const out = [];
+  for (const n of list) {
+    const what = `${LICENSES_FILE}: ${n.name || '?'} ${n.version || '?'}`;
+    if (!n.name || !n.version || !n.license) out.push(`${what}: name, version or licence missing`);
+    else if (!ALLOWED_LICENSES.includes(n.license))
+      out.push(`${what}: licence ${n.license} not one of ${ALLOWED_LICENSES.join(', ')}`);
+    if (!COPYRIGHT_LINE.test(n.text))
+      out.push(`${what}: licence text without a copyright holder line`);
+  }
+  let required = [];
+  try {
+    required = requiredOutputEntries(dist, fromDir);
+  } catch (e) {
+    out.push(`${LICENSES_FILE}: ${e.message}`);
+  }
+  for (const r of required) {
+    if (list.some((n) => n.name === r.name && (r.version === null || n.version === r.version)))
+      continue;
+    const why =
+      r.version === null
+        ? 'its code is compiled into a shipped file'
+        : 'an inline file comes from it';
+    out.push(
+      `${LICENSES_FILE}: ${r.name}${r.version ? ` ${r.version}` : ''} not listed, but ${why}`,
+    );
+  }
+  return out;
+}
+
 export function check(distArg, dataArg) {
   const dist = resolve(distArg);
   const errors = [];
@@ -153,6 +206,7 @@ export function check(distArg, dataArg) {
   }
   if (!existsSync(join(dist, 'flags', 'LICENSE.txt')))
     fail('flags/LICENSE.txt missing (MIT notice of flag-icons)');
+  for (const e of thirdPartyLicenseFindings(dist)) fail(e);
 
   const expected = [...new Set(data.offers.map((o) => o.tld))].sort();
   const files = readdirSync(join(api, 'offers'))

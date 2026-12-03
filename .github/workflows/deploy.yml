@@ -6,8 +6,8 @@
 # moving them into a reusable workflow changes job_workflow_ref and the role refuses the token.
 #
 # Two jobs, so the OIDC token never exists while third-party code runs:
-#   build   contents: read, no environment, no id-token. npm ci + site build (dependency install and
-#           build scripts run here), uploads site/dist as an artifact of this run (1 day).
+#   build   contents: read, no environment, no id-token. npm ci (--ignore-scripts) + site build
+#           (dependency code runs here), uploads site/dist as an artifact of this run (1 day).
 #   deploy  environment production, id-token: write and nothing else. No checkout, no npm: it
 #           downloads the artifact (digest-checked) and runs only `aws s3 sync` and the invalidation.
 #
@@ -66,7 +66,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - run: npm ci --no-audit --no-fund
+      # --ignore-scripts: no install script of a dependency runs. None is needed: esbuild's
+      # postinstall only swaps its JS launcher for the native binary, and the launcher works.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Build site
         run: |

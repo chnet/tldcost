@@ -1,7 +1,8 @@
+import { brotliCompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { INWX_CSV, INWX_ENDPOINT, inwx } from '../src/adapters/inwx.js';
 import { MVP_TLDS } from '../src/tlds.js';
-import { ctxFor, fixture, testHttp, type Routes } from './helpers.js';
+import { ctxFor, fixture, fixtureBytes, testHttp, type Routes } from './helpers.js';
 
 const ROBOTS = { 'https://www.inwx.de/robots.txt': { body: 'User-Agent: *\nDisallow:  \n' } };
 const run = (routes: Routes, tlds: readonly string[] = MVP_TLDS, now?: string) =>
@@ -164,5 +165,67 @@ describe('inwx adapter (CSV fallback)', () => {
     await expect(
       run({ [INWX_ENDPOINT]: { status: 500 }, [INWX_CSV]: { body: '' } }),
     ).rejects.toThrow(/unexpected header/);
+  });
+});
+
+// update-data run of 2026-11-30: the JSON came as gzip (1F 8B) and was not decoded, so the run fell
+// back to the CSV and blocked 12 TLDs. The fetch stand-in never decodes, like that server.
+describe('inwx adapter (compressed JSON)', () => {
+  const csv = { [INWX_CSV]: { body: fixture('inwx/pricelist.csv') } };
+  const gz = fixtureBytes('inwx/all-prices.json.gz');
+  const plainRun = () => run({ [INWX_ENDPOINT]: { body: fixture('inwx/all-prices.json') } });
+
+  it('reads the gzip JSON with and without Content-Encoding like the plain JSON', async () => {
+    const plain = await plainRun();
+    for (const headers of [{ 'content-encoding': 'gzip' }, {}]) {
+      const result = await run({ [INWX_ENDPOINT]: { bytes: gz, headers }, ...csv });
+      expect(result.warnings).toEqual([]);
+      expect(result.offers).toHaveLength(19);
+      expect(result.offers.some((o) => 'blocked' in o)).toBe(false);
+      // same evidence_hash: the hash is computed over the decoded bytes
+      expect(result).toEqual(plain);
+    }
+  });
+
+  it('a JSON fetch already decoded (Content-Encoding kept) is read once', async () => {
+    const result = await run({
+      [INWX_ENDPOINT]: {
+        body: fixture('inwx/all-prices.json'),
+        headers: { 'content-encoding': 'gzip' },
+      },
+      ...csv,
+    });
+    expect(result).toEqual(await plainRun());
+  });
+
+  it('a broken gzip JSON falls back to the CSV, says so, and still blocks possible promos', async () => {
+    const broken = gz.slice(0, 200);
+    const result = await run({ [INWX_ENDPOINT]: { bytes: broken }, ...csv });
+    expect(result.warnings[0]).toMatch(
+      /^JSON source failed \(body looks gzip-compressed but does not decode \(.*\)\), used CSV fallback without list prices and promo data$/,
+    );
+    const blocked = result.offers.filter((o) => o.blocked);
+    expect(blocked.length).toBeGreaterThan(0);
+    for (const o of blocked) {
+      expect(o.blocked).toBe(
+        'CSV fallback: registration price may be an unmarked promo (fail closed)',
+      );
+    }
+    expect(result.offers.find((o) => o.tld === 'io')?.blocked).toBe(
+      'CSV fallback: registration price may be an unmarked promo (fail closed)',
+    );
+    // the same offers and blocks as any other JSON failure
+    const http500 = await run({ [INWX_ENDPOINT]: { status: 500 }, ...csv });
+    expect(result.offers).toEqual(http500.offers);
+  });
+
+  it('a brotli body that fetch did not decode is not read silently: CSV fallback with a warning', async () => {
+    const br = new Uint8Array(brotliCompressSync(fixture('inwx/all-prices.json')));
+    const result = await run({
+      [INWX_ENDPOINT]: { bytes: br, headers: { 'content-encoding': 'br' } },
+      ...csv,
+    });
+    expect(result.warnings[0]).toMatch(/^JSON source failed \(.*\), used CSV fallback/);
+    expect(result.offers.find((o) => o.tld === 'io')?.blocked).toMatch(/fail closed/);
   });
 });

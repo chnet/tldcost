@@ -146,7 +146,7 @@ gh secret list --env production --repo chnet/tldcost
 gh variable list --env production --repo chnet/tldcost
 ```
 
-Both jobs are defined **directly** in `.github/workflows/deploy.yml` (no reusable workflow, otherwise `job_workflow_ref` no longer matches). The job `build` (`contents: read`, no environment) runs `npm ci` and the site build and uploads `site/dist` as an artifact of the run (1 day). The job `deploy` has `environment: production` and only `permissions: id-token: write`; it downloads that artifact and runs only the sync and the invalidation, so no dependency code runs while the OIDC token exists. If a value is missing or malformed, `deploy` aborts with an error message before any AWS call.
+Both jobs are defined **directly** in `.github/workflows/deploy.yml` (no reusable workflow, otherwise `job_workflow_ref` no longer matches). The job `build` (`contents: read`, no environment) runs `npm ci --ignore-scripts` and the site build and uploads `site/dist` as an artifact of the run (1 day). The job `deploy` has `environment: production` and only `permissions: id-token: write`; it downloads that artifact and runs only the sync and the invalidation, so no dependency code runs while the OIDC token exists. If a value is missing or malformed, `deploy` aborts with an error message before any AWS call.
 
 ### 6. Alias PR
 

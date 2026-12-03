@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { loadData } from '@tldcost/core/load';
 import { sitemapUrls, sitemapXml } from '../../../integrations/sitemap.mjs';
+import { renderLicenses } from '../../../integrations/third-party-licenses.mjs';
 import {
   apiTlds,
   buildAll,
@@ -107,5 +108,11 @@ export function fixtureDist(): FixtureDist {
     write(`flags/${cc}.svg`, '<svg xmlns="http://www.w3.org/2000/svg"/>');
   }
   write('flags/LICENSE.txt', 'MIT\n');
+  write(
+    'third-party-licenses.txt',
+    renderLicenses([
+      { name: 'lib', version: '1.0.0', license: 'MIT', text: 'MIT License\n\nCopyright (c) Lib' },
+    ]),
+  );
   return { dir, write, remove, tlds };
 }

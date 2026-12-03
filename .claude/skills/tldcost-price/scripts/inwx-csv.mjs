@@ -20,12 +20,20 @@
 // the registration column, which this route must never do, and the adapter stays unchanged.
 // The 30 % rule is the scraper's own gate (scraper/dist/run.js), applied to the stored offer with
 // only renewal and transfer_in replaced.
-// Exit 0 = compared, no gate hit; 2 = input refused; 3 = gate hits (human check needed).
+// Exit 0 = compared, no gate hit; 2 = input refused; 3 = gate hits (human check needed);
+// 4 = internal error (one line "internal error: …"). Table of all scripts: SKILL.md, "Exit codes".
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { REPO_ROOT, csvOnlyRule, formatAmount, readJson, repoModule } from './lib.mjs';
+import {
+  REPO_ROOT,
+  csvOnlyRule,
+  exitOnInternalError,
+  formatAmount,
+  readJson,
+  repoModule,
+} from './lib.mjs';
 
 /** The first seven columns of the official CSV, in this order (as checked by the adapter). */
 export const CSV_HEADER = [
@@ -200,8 +208,16 @@ export function prText(result) {
 const USAGE =
   'usage: inwx-csv.mjs --csv <saved.csv> --fetched-at <UTC> --tlds a,b [--format json|pr] [--data-dir DIR]';
 
-export async function main(argv) {
-  // bad usage is exit 2 ("input refused"), never a crash with exit 1
+/**
+ * Exit 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, any error of the
+ * comparison), 3 gate hits, 4 internal error after the comparison (one line "internal error: …"),
+ * never a crash with exit 1. `deps.compareCsv` is replaceable for tests.
+ */
+export function main(argv, deps = {}) {
+  return exitOnInternalError(() => checkedMain(argv, deps.compareCsv ?? compareCsv));
+}
+
+async function checkedMain(argv, compareCsvImpl) {
   let values;
   try {
     ({ values } = parseArgs({
@@ -224,7 +240,7 @@ export async function main(argv) {
   }
   let result;
   try {
-    result = await compareCsv(readFileSync(resolve(values.csv)), {
+    result = await compareCsvImpl(readFileSync(resolve(values.csv)), {
       tlds: values.tlds
         .split(',')
         .map((t) => t.trim())

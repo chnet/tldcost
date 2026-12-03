@@ -20,7 +20,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { REPO_ROOT, Refusal, csvOnlyRule, providerClass, readJson, repoModule } from './lib.mjs';
+import {
+  REPO_ROOT,
+  Refusal,
+  csvOnlyRule,
+  exitOnInternalError,
+  providerClass,
+  readJson,
+  repoModule,
+} from './lib.mjs';
 
 /** Version of the skill, in its User-Agent. */
 export const SKILL_VERSION = '0.1.0';
@@ -103,28 +111,12 @@ const USAGE =
   'usage: class-a-offline.mjs --provider <id> --tlds a,b --routes <routes.json> [--data-dir DIR]';
 
 /**
- * The one stderr line of an internal error: "internal error: <message>", first line only and at most
- * 200 characters. Never a stack trace, never data contents: a JSON syntax error (whose message
- * quotes the file) shows only its kind.
- */
-export function internalErrorLine(err) {
-  if (err instanceof SyntaxError) return 'internal error: SyntaxError (contents not shown)';
-  const message = err instanceof Error ? err.message : String(err);
-  return `internal error: ${message.split('\n', 1)[0].slice(0, 200)}`;
-}
-
-/**
  * Exit code of a run. Bad usage, an unreadable routes file, a missing --data-dir and a Refusal of
  * runOffline are exit 2; any other error is exit 4 ("internal error"), never a crash with exit 1,
  * which means a gate violation. `deps.runOffline` is replaceable for tests.
  */
-export async function main(argv, deps = {}) {
-  try {
-    return await checkedMain(argv, deps.runOffline ?? runOffline);
-  } catch (err) {
-    console.error(internalErrorLine(err));
-    return 4;
-  }
+export function main(argv, deps = {}) {
+  return exitOnInternalError(() => checkedMain(argv, deps.runOffline ?? runOffline));
 }
 
 async function checkedMain(argv, runOfflineImpl) {

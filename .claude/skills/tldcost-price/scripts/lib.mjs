@@ -18,6 +18,30 @@ export class Refusal extends Error {
   name = 'Refusal';
 }
 
+/**
+ * The one stderr line of an internal error: "internal error: <message>", first line only and at most
+ * 200 characters. Never a stack trace, never data contents: a JSON syntax error (whose message
+ * quotes the file) shows only its kind.
+ */
+export function internalErrorLine(err) {
+  if (err instanceof SyntaxError) return 'internal error: SyntaxError (contents not shown)';
+  const message = err instanceof Error ? err.message : String(err);
+  return `internal error: ${message.split('\n', 1)[0].slice(0, 200)}`;
+}
+
+/**
+ * Runs the body of a script's main(): any error that escapes it is exit 4 with one
+ * internalErrorLine, never Node's crash with exit 1 (which means findings or a gate violation).
+ */
+export async function exitOnInternalError(body) {
+  try {
+    return await body();
+  } catch (err) {
+    console.error(internalErrorLine(err));
+    return 4;
+  }
+}
+
 /** Imports a module of the repository (scraper/dist/... or scripts/...); explains a missing build. */
 export async function repoModule(rel, root = REPO_ROOT) {
   const file = join(root, rel);

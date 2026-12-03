@@ -14,7 +14,8 @@
 // person compared every hit with the source).
 // A reading that turns a known first-year or renewal price into null (unknown) is refused unless
 // --delist gives the reason (for example: the page no longer offers the TLD).
-// Exit 0 = ok, 1 = validate-data findings, 2 = input refused, 3 = gate hits (human check needed).
+// Exit 0 = ok, 1 = validate-data findings, 2 = input refused, 3 = gate hits (human check needed),
+// 4 = internal error (one line "internal error: …"). Table of all scripts: SKILL.md, "Exit codes".
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -24,6 +25,7 @@ import {
   REPO_ROOT,
   amountInQuote,
   csvOnlyRule,
+  exitOnInternalError,
   formatAmount,
   keepUnknown,
   parseAmount,
@@ -622,9 +624,16 @@ export function issueForms(result) {
 const USAGE =
   'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]';
 
-export async function main(argv) {
-  // bad usage and an unreadable reading are exit 2 ("input refused"), never a crash with exit 1,
-  // which means validate-data findings
+/**
+ * Exit 0 ok, 1 validate-data findings, 2 input refused (bad usage and an unreadable reading too),
+ * 3 gate hits, 4 internal error (one line "internal error: …"), never a crash with exit 1.
+ * `deps.buildManualOffer` is replaceable for tests.
+ */
+export function main(argv, deps = {}) {
+  return exitOnInternalError(() => checkedMain(argv, deps.buildManualOffer ?? buildManualOffer));
+}
+
+async function checkedMain(argv, buildManualOfferImpl) {
   let values, positionals;
   try {
     ({ values, positionals } = parseArgs({
@@ -656,7 +665,7 @@ export async function main(argv) {
     );
     return 2;
   }
-  const result = await buildManualOffer(reading, { ...opts, delist: values.delist });
+  const result = await buildManualOfferImpl(reading, { ...opts, delist: values.delist });
   if (!result.ok) {
     console.error(`Reading refused:\n  - ${result.errors.join('\n  - ')}`);
     return 2;

@@ -9,8 +9,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it, mock } from 'node:test';
-import { internalErrorLine, main, runOffline } from './class-a-offline.mjs';
-import { REPO_ROOT, Refusal } from './lib.mjs';
+import { main, runOffline } from './class-a-offline.mjs';
+import { main as inwxCsvMain } from './inwx-csv.mjs';
+import { REPO_ROOT, Refusal, internalErrorLine } from './lib.mjs';
+import { main as manualOfferMain } from './manual-offer.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'tldcost-cli-exit-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -106,21 +108,26 @@ describe('class-a-offline.mjs: bad input and refused providers are exit 2, not 1
   });
 });
 
+/** Runs an in-process main(); returns the exit code and every stderr line (stdout is muted). */
+async function capture(fn) {
+  const lines = [];
+  const err = mock.method(console, 'error', (...a) => lines.push(a.join(' ')));
+  const out = mock.method(console, 'log', () => {});
+  try {
+    return { code: await fn(), lines };
+  } finally {
+    err.mock.restore();
+    out.mock.restore();
+  }
+}
+const throwing = (err) => async () => {
+  throw err;
+};
+
 describe('class-a-offline.mjs: refusals are exit 2, internal errors exit 4 (never 1)', () => {
   const ARGS = ['--provider', 'strato', '--tlds', 'io', '--routes', ROUTES];
-  /** main() with a replaced runOffline; returns the exit code and every stderr line. */
-  async function mainWith(runOfflineImpl, args = ARGS) {
-    const lines = [];
-    const spy = mock.method(console, 'error', (...a) => lines.push(a.join(' ')));
-    try {
-      return { code: await main(args, { runOffline: runOfflineImpl }), lines };
-    } finally {
-      spy.mock.restore();
-    }
-  }
-  const throwing = (err) => async () => {
-    throw err;
-  };
+  const mainWith = (runOfflineImpl, args = ARGS) =>
+    capture(() => main(args, { runOffline: runOfflineImpl }));
 
   it('a Refusal of runOffline is exit 2 "refused: …"', async () => {
     const r = await mainWith(throwing(new Refusal('x: class manual')));
@@ -190,5 +197,68 @@ describe('class-a-offline.mjs: refusals are exit 2, internal errors exit 4 (neve
     ]);
     assert.equal(r.code, 2);
     assert.match(r.lines[0], /^refused: host-europe: class manual/);
+  });
+});
+
+describe('manual-offer.mjs: an internal error is exit 4, never 1 (validate-data findings)', () => {
+  const reading = join(dir, 'reading.json');
+  writeFileSync(reading, '{}');
+  const mainWith = (build, args = [reading]) =>
+    capture(() => manualOfferMain(args, { buildManualOffer: build }));
+
+  it('an error of the build step is one line "internal error: <message>"', async () => {
+    const err = new Error('scraper/dist/run.js not found: run "npm ci"\n    at buildManualOffer');
+    assert.deepEqual(await mainWith(throwing(err)), {
+      code: 4,
+      lines: ['internal error: scraper/dist/run.js not found: run "npm ci"'],
+    });
+  });
+
+  it('a broken result after the build is exit 4 too, not a crash', async () => {
+    const r = await mainWith(async () => ({ ok: true, offer: null }));
+    assert.equal(r.code, 4);
+    assert.equal(r.lines.length, 1);
+    assert.match(r.lines[0], /^internal error: /);
+  });
+
+  it('a JSON syntax error shows no contents', async () => {
+    const r = await mainWith(throwing(new SyntaxError('"secret-quote" is not valid JSON')));
+    assert.deepEqual(r, { code: 4, lines: ['internal error: SyntaxError (contents not shown)'] });
+  });
+
+  it('a refused reading stays exit 2 and bad usage stays exit 2', async () => {
+    const refused = await mainWith(async () => ({ ok: false, errors: ['no'] }));
+    assert.deepEqual(refused, { code: 2, lines: ['Reading refused:\n  - no'] });
+    const usage = await mainWith(throwing(new Error('never called')), [reading, '--bogus']);
+    assert.equal(usage.code, 2);
+    assert.match(usage.lines[0], /usage: manual-offer\.mjs/);
+  });
+});
+
+describe('inwx-csv.mjs: an internal error is exit 4, never 1', () => {
+  const csv = join(dir, 'prices.csv');
+  writeFileSync(csv, 'x');
+  const ARGS = ['--csv', csv, '--tlds', 'de'];
+  const mainWith = (compare, args = ARGS) =>
+    capture(() => inwxCsvMain(args, { compareCsv: compare }));
+
+  it('an error after the comparison (a broken result) is one line "internal error: …"', async () => {
+    const r = await mainWith(async () => ({ gate: null }));
+    assert.equal(r.code, 4);
+    assert.equal(r.lines.length, 1);
+    assert.match(r.lines[0], /^internal error: /);
+    assert.doesNotMatch(r.lines[0], /\n|\s{4}at /);
+  });
+
+  it('errors of the comparison itself stay exit 2 "CSV refused" (codes unchanged)', async () => {
+    const r = await mainWith(throwing(new Error('unexpected CSV header ["a"]')));
+    assert.deepEqual(r, { code: 2, lines: ['CSV refused: unexpected CSV header ["a"]'] });
+  });
+
+  it('gate hits stay exit 3, no hits exit 0', async () => {
+    const hits = await mainWith(async () => ({ gate: ['.de: 30 %'] }));
+    assert.deepEqual(hits, { code: 3, lines: ['GATE (human check needed): .de: 30 %'] });
+    const none = await mainWith(async () => ({ gate: [] }));
+    assert.deepEqual(none, { code: 0, lines: [] });
   });
 });

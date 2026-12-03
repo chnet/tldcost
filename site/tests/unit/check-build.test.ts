@@ -4,7 +4,8 @@
 // checked as a child process: exit 0, 1 and 2, and the cap of 50 printed findings.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -14,7 +15,9 @@ import {
   PAGE_BUDGET,
   pageType,
   SCHEMAS,
+  thirdPartyLicenseFindings,
 } from '../build-checks.mjs';
+import { renderLicenses } from '../../integrations/third-party-licenses.mjs';
 import { PROVIDER_TABLE_HEADERS } from '../../src/lib/provider-sources.mjs';
 import {
   FIXTURE_DATA,
@@ -119,6 +122,108 @@ describe('build checks', () => {
     expect(findings((d) => d.remove('flags/LICENSE.txt'))).toEqual([
       'flags/LICENSE.txt missing (MIT notice of flag-icons)',
     ]);
+  });
+
+  it('require third-party-licenses.txt with an allowed licence and a copyright holder line per package', () => {
+    expect(findings((d) => d.remove('third-party-licenses.txt'))).toEqual([
+      'third-party-licenses.txt missing (written by integrations/third-party-licenses.mjs)',
+    ]);
+    expect(findings((d) => d.write('third-party-licenses.txt', renderLicenses([])))).toEqual([
+      'third-party-licenses.txt: no package listed',
+    ]);
+    // the bare MIT template mentions "copyright notice" and "COPYRIGHT HOLDERS", but names no holder
+    const template =
+      'MIT License\n\nPermission is hereby granted, ...\n\nThe above copyright notice and this ' +
+      'permission notice shall be included ...\n\nTHE SOFTWARE IS PROVIDED "AS IS" ... IN NO EVENT ' +
+      'SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE ...';
+    const entry = { name: 'lib', version: '1.0.0', license: 'MIT', text: template };
+    expect(
+      findings((d) =>
+        d.write(
+          'third-party-licenses.txt',
+          renderLicenses([
+            entry,
+            { ...entry, name: 'x', license: '', text: 'Copyright X' },
+            { ...entry, name: 'y', license: 'Apache-2.0', text: 'Copyright Y' },
+            { ...entry, name: 'z', license: 'MIT', text: `Copyright (c) Z\n\n${template}` },
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'third-party-licenses.txt: lib 1.0.0: licence text without a copyright holder line',
+      'third-party-licenses.txt: x 1.0.0: name, version or licence missing',
+      'third-party-licenses.txt: y 1.0.0: licence Apache-2.0 not one of MIT, ISC, BSD-2-Clause, BSD-3-Clause',
+    ]);
+  });
+
+  it('require the packages of the inline files and of embedded code, whatever the build wrote', () => {
+    // a site directory whose astro depends on a runtime that holds the inline body
+    const root = mkdtempSync(join(tmpdir(), 'tldcost-cb-runtime-'));
+    const put = (rel: string, content: string) => {
+      mkdirSync(join(root, rel, '..'), { recursive: true });
+      writeFileSync(join(root, rel), content);
+    };
+    const body = '(function(){"@babel/helpers - typeof";island()})();';
+    put(
+      'node_modules/astro/package.json',
+      JSON.stringify({
+        name: 'astro',
+        version: '7.0.0',
+        dependencies: { '@astrojs/runtime': '0.1.1' },
+      }),
+    );
+    put(
+      'node_modules/@astrojs/runtime/package.json',
+      JSON.stringify({ name: '@astrojs/runtime', version: '0.1.1', license: 'MIT' }),
+    );
+    put('node_modules/@astrojs/runtime/dist/island.js', `export default \`${body}\`;`);
+    mkdirSync(join(root, 'site'));
+    const site = join(root, 'site');
+    const licences = (names: [string, string][]) =>
+      renderLicenses(
+        names.map(([name, version]) => ({
+          name,
+          version,
+          license: 'MIT',
+          text: 'Copyright (c) X',
+        })),
+      );
+    try {
+      const d = fixtureDist();
+      // no inline file and no marker: nothing required, astro is not even looked up
+      expect(thirdPartyLicenseFindings(d.dir, join(root, 'nowhere'))).toEqual([]);
+      d.write('_astro/inline.0a1b.js', body);
+      d.write('third-party-licenses.txt', licences([['lib', '1.0.0']]));
+      expect(thirdPartyLicenseFindings(d.dir, site)).toEqual([
+        'third-party-licenses.txt: @astrojs/runtime 0.1.1 not listed, but an inline file comes from it',
+        'third-party-licenses.txt: @babel/helpers not listed, but its code is compiled into a shipped file',
+      ]);
+      d.write(
+        'third-party-licenses.txt',
+        licences([
+          ['@astrojs/runtime', '0.1.1'],
+          ['@babel/helpers', '(compiled into @astrojs/runtime 0.1.1)'],
+        ]),
+      );
+      expect(thirdPartyLicenseFindings(d.dir, site)).toEqual([]);
+      // an entry for another version of the runtime does not count
+      d.write(
+        'third-party-licenses.txt',
+        licences([
+          ['@astrojs/runtime', '0.1.0'],
+          ['@babel/helpers', '(compiled into @astrojs/runtime 0.1.1)'],
+        ]),
+      );
+      expect(thirdPartyLicenseFindings(d.dir, site)).toEqual([
+        'third-party-licenses.txt: @astrojs/runtime 0.1.1 not listed, but an inline file comes from it',
+      ]);
+      d.write('_astro/inline.2c3d.js', 'other()');
+      expect(thirdPartyLicenseFindings(d.dir, site)).toEqual([
+        'third-party-licenses.txt: third-party-licenses: _astro/inline.2c3d.js is not from astro or its runtime; add its source',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('require the same TLD set in offers/, tld/, tlds.json and the data', () => {

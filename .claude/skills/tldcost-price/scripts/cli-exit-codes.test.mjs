@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it, mock } from 'node:test';
-import { main, runOffline } from './class-a-offline.mjs';
+import { main, runFailureLine, runOffline } from './class-a-offline.mjs';
 import { compareCsv, main as inwxCsvMain } from './inwx-csv.mjs';
 import { REPO_ROOT, Refusal, internalErrorLine } from './lib.mjs';
 import { main as manualOfferMain } from './manual-offer.mjs';
@@ -186,6 +186,22 @@ describe('class-a-offline.mjs: refusals are exit 2, internal errors exit 4 (neve
     assert.match(r.stderr, /^data-dir refused: .*missing\.json: not a directory$/m);
   });
 
+  it('--data-dir "" is refused (exit 2), not an fs error (exit 4) and not the default data dir', () => {
+    // run in an empty directory: "" must never resolve to the working directory and copy it
+    const cwd = mkdtempSync(join(dir, 'cwd-'));
+    const r = spawnSync(
+      process.execPath,
+      [script('class-a-offline.mjs'), ...ARGS, '--data-dir', ''],
+      {
+        encoding: 'utf8',
+        cwd,
+      },
+    );
+    assert.equal(r.status, 2, r.stderr);
+    assert.equal(r.stderr, 'data-dir refused: "": an empty value is not a directory\n');
+    assert.equal(r.stdout, '');
+  });
+
   it('the real refusals end with exit 2 in-process too (class manual)', async () => {
     const r = await mainWith(runOffline, [
       '--provider',
@@ -345,5 +361,84 @@ describe('inwx-csv.mjs: an internal error is exit 4, never 1', () => {
     assert.deepEqual(hits, { code: 3, lines: ['GATE (human check needed): .de: 30 %'] });
     const none = await mainWith(async () => ({ gate: [] }));
     assert.deepEqual(none, { code: 0, lines: [] });
+  });
+});
+
+describe('class-a-offline.mjs: the run status decides, not only the JSON', () => {
+  const ARGS = ['--provider', 'strato', '--tlds', 'io', '--routes', ROUTES];
+  const provider = (over = {}) => ({
+    id: 'strato',
+    status: 'ok',
+    offers: 1,
+    notOffered: [],
+    skipped: [],
+    failed: [],
+    warnings: [],
+    ...over,
+  });
+  const result = (p, violations = [], exit = 0) => ({
+    report: { providers: [p], changes: [], violations, plausibility: null },
+    calls: [],
+    exit,
+  });
+  const gateHit = { kind: 'gate', provider: 'strato', tld: 'ch', reason: 'renewal +50 %' };
+  const mainWith = (r) => capture(() => main(ARGS, { runOffline: async () => r }));
+
+  it('a failed TLD wins over a gate violation: exit 2, both lines', async () => {
+    const r = await mainWith(
+      result(provider({ failed: [{ tld: 'io', reason: 'no price card' }] }), [gateHit], 1),
+    );
+    assert.deepEqual(r, {
+      code: 2,
+      lines: [
+        'GATE strato/ch: renewal +50 %',
+        'refused: strato: 1 TLD(s) failed: .io (no price card)',
+      ],
+    });
+  });
+
+  it('a gate violation alone stays exit 1; not offered and skipped TLDs stay exit 0', async () => {
+    assert.equal((await mainWith(result(provider(), [gateHit], 1))).code, 1);
+    const fine = await mainWith(
+      result(provider({ notOffered: ['zz'], skipped: [{ tld: 'ai', reason: 'two years' }] })),
+    );
+    assert.deepEqual(fine, { code: 0, lines: [] });
+  });
+
+  it('a failed adapter: one line, first line of the error, at most 200 characters', async () => {
+    const r = await mainWith(
+      result(provider({ status: 'failed', offers: 0, error: `${'x'.repeat(300)}\nsecond line` })),
+    );
+    assert.deepEqual(r, { code: 2, lines: [`refused: strato: run failed: ${'x'.repeat(200)}`] });
+  });
+
+  it('runFailureLine: no-provider-file, failed, failed TLDs, ok', () => {
+    const report = (p) => ({ providers: [p] });
+    assert.equal(
+      runFailureLine(report(provider({ status: 'no-provider-file' }))),
+      'refused: strato: no providers/strato.json in the data dir, nothing was run',
+    );
+    assert.equal(
+      runFailureLine(report(provider({ status: 'failed', error: 'boom' }))),
+      'refused: strato: run failed: boom',
+    );
+    assert.equal(
+      runFailureLine(report(provider({ status: 'failed', error: 'first line\n    at stack' }))),
+      'refused: strato: run failed: first line',
+    );
+    assert.equal(
+      runFailureLine(
+        report(
+          provider({
+            failed: [
+              { tld: 'io', reason: 'a' },
+              { tld: 'ch', reason: 'b' },
+            ],
+          }),
+        ),
+      ),
+      'refused: strato: 2 TLD(s) failed: .io (a), .ch (b)',
+    );
+    assert.equal(runFailureLine(report(provider())), undefined);
   });
 });

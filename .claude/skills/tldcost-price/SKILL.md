@@ -124,9 +124,23 @@ node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato 
   --routes .claude/skills/tldcost-price/examples/strato-routes.json
 ```
 
-This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository. Exit codes: 0 no gate violation, 1 gate violation (the scraper's rule), 2 refused (bad usage, a routes file that is missing or not JSON, a provider outside the classes `automatic` and `automatic_maintainer_only`, or a `csv_only` provider).
+This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository. Exit codes: 0 no gate violation, 1 gate violation (the scraper's rule), 2 refused (bad usage, a routes file that is missing or not JSON, a `--data-dir` that is not a directory, a provider outside the classes `automatic` and `automatic_maintainer_only`, or a `csv_only` provider), 4 internal error (the script broke, for example the build is missing; one line `internal error: …`). 3 is not used by this script. All codes of all scripts: see "Exit codes" below.
 
 **User-Agent for runs by skill users** (owner decision 2026-11-28): `tldcost-skill/0.1.0-user-run (+https://tldcost.io/methodik/)`: its own product token `tldcost-skill`, marked `user-run`, never `tldcost-bot`, which stays for the project's own runs (`SKILL_USER_AGENT` in `scripts/class-a-offline.mjs`). The skill makes no live request today, so the token is only defined, not sent to any provider.
+
+## Exit codes
+
+One table for all scripts of the skill. Every code other than 0 is a failure; a caller must never treat only 1 or 2 as one.
+
+| Code | `manual-offer.mjs` | `inwx-csv.mjs` | `class-a-offline.mjs` |
+|---|---|---|---|
+| 0 | ok | compared without hits | no gate violation |
+| 1 | validate-data findings | not used | gate violation (the scraper's rule) |
+| 2 | input refused | refused | refused |
+| 3 | gate hits (unless `--human-checked`) | gate hits | not used |
+| 4 | not used | not used | internal error (`internal error: …`, no stack trace, no data contents) |
+
+An unexpected crash of `manual-offer.mjs` or `inwx-csv.mjs` still ends with Node's own exit 1; only `class-a-offline.mjs` reports it as 4 today.
 
 ## Installing (Claude Code)
 

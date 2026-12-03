@@ -10,6 +10,14 @@ export const REPO_ROOT = resolve(SKILL_DIR, '..', '..', '..');
 
 export const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
+/**
+ * A deliberate refusal of the input (exit 2). Any other error that reaches a script's main() is an
+ * internal error (exit 4), so a caller can tell "your input was refused" from "the script broke".
+ */
+export class Refusal extends Error {
+  name = 'Refusal';
+}
+
 /** Imports a module of the repository (scraper/dist/... or scripts/...); explains a missing build. */
 export async function repoModule(rel, root = REPO_ROOT) {
   const file = join(root, rel);

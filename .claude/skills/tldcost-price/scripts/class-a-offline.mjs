@@ -10,13 +10,17 @@
 //
 // routes file: { "<url>": { "file": "<path from the repository root>" } | { "body": "<text>" },
 //                 optional "status" }
-// Exit 0 = no gate violation, 1 = gate violation (same rule as the scraper), 2 = bad usage.
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+// Exit codes (the table for all skill scripts is in SKILL.md, "Exit codes"): 0 = no gate violation,
+// 1 = gate violation (same rule as the scraper), 2 = refused (bad usage, unreadable routes file,
+// missing --data-dir, a provider outside the classes automatic and automatic_maintainer_only, a
+// csv_only provider), 3 = not used here (gate hits of manual-offer.mjs and inwx-csv.mjs),
+// 4 = internal error (the script broke, e.g. no build). Every code other than 0 is a failure.
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { REPO_ROOT, csvOnlyRule, providerClass, readJson, repoModule } from './lib.mjs';
+import { REPO_ROOT, Refusal, csvOnlyRule, providerClass, readJson, repoModule } from './lib.mjs';
 
 /** Version of the skill, in its User-Agent. */
 export const SKILL_VERSION = '0.1.0';
@@ -52,11 +56,11 @@ export function offlineFetch(routes, root = REPO_ROOT) {
 export async function runOffline({ provider, tlds, routes, dataDir, root = REPO_ROOT, now }) {
   const cls = providerClass(provider, dataDir ?? join(root, 'data'));
   if (cls !== 'automatic' && cls !== 'automatic_maintainer_only') {
-    throw new Error(`${provider}: class ${cls}; only providers with a scraper adapter run here`);
+    throw new Refusal(`${provider}: class ${cls}; only providers with a scraper adapter run here`);
   }
   // never the adapter of a csv_only provider, not even against saved pages (owner decision 2026-11-28)
   if (csvOnlyRule(provider)) {
-    throw new Error(
+    throw new Refusal(
       `${provider}: the skill never runs this adapter; compare the official CSV with inwx-csv.mjs and enter other prices with manual-offer.mjs`,
     );
   }
@@ -64,7 +68,7 @@ export async function runOffline({ provider, tlds, routes, dataDir, root = REPO_
   const { HttpClient } = await repoModule('scraper/dist/http.js', root);
   const { run, exitCode } = await repoModule('scraper/dist/run.js', root);
   const adapter = ADAPTERS.find((a) => a.id === provider);
-  if (!adapter) throw new Error(`${provider}: no scraper adapter`);
+  if (!adapter) throw new Refusal(`${provider}: no scraper adapter`);
   const { fetch, calls } = offlineFetch(routes, root);
   let clock = 0;
   const http = new HttpClient({
@@ -98,9 +102,32 @@ export async function runOffline({ provider, tlds, routes, dataDir, root = REPO_
 const USAGE =
   'usage: class-a-offline.mjs --provider <id> --tlds a,b --routes <routes.json> [--data-dir DIR]';
 
-export async function main(argv) {
-  // bad usage, an unreadable routes file and a refused provider (class, csv_only) are exit 2, never
-  // a crash with exit 1, which means a gate violation
+/**
+ * The one stderr line of an internal error: "internal error: <message>", first line only and at most
+ * 200 characters. Never a stack trace, never data contents: a JSON syntax error (whose message
+ * quotes the file) shows only its kind.
+ */
+export function internalErrorLine(err) {
+  if (err instanceof SyntaxError) return 'internal error: SyntaxError (contents not shown)';
+  const message = err instanceof Error ? err.message : String(err);
+  return `internal error: ${message.split('\n', 1)[0].slice(0, 200)}`;
+}
+
+/**
+ * Exit code of a run. Bad usage, an unreadable routes file, a missing --data-dir and a Refusal of
+ * runOffline are exit 2; any other error is exit 4 ("internal error"), never a crash with exit 1,
+ * which means a gate violation. `deps.runOffline` is replaceable for tests.
+ */
+export async function main(argv, deps = {}) {
+  try {
+    return await checkedMain(argv, deps.runOffline ?? runOffline);
+  } catch (err) {
+    console.error(internalErrorLine(err));
+    return 4;
+  }
+}
+
+async function checkedMain(argv, runOfflineImpl) {
   let values;
   try {
     ({ values } = parseArgs({
@@ -129,19 +156,25 @@ export async function main(argv) {
     );
     return 2;
   }
+  const dataDir = values['data-dir'] && resolve(values['data-dir']);
+  if (dataDir && !(existsSync(dataDir) && statSync(dataDir).isDirectory())) {
+    console.error(`data-dir refused: ${values['data-dir']}: not a directory`);
+    return 2;
+  }
   let run;
   try {
-    run = await runOffline({
+    run = await runOfflineImpl({
       provider: values.provider,
       tlds: values.tlds
         .split(',')
         .map((t) => t.trim())
         .filter(Boolean),
       routes,
-      dataDir: values['data-dir'] && resolve(values['data-dir']),
+      dataDir,
     });
   } catch (err) {
-    // the refusals of runOffline (class, csv_only); anything else is reported the same way
+    // only the refusals of runOffline (class, csv_only, no adapter); anything else is internal
+    if (!(err instanceof Refusal)) throw err;
     console.error(`refused: ${err.message}`);
     return 2;
   }

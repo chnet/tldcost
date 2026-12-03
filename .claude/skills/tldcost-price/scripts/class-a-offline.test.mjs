@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { SKILL_DIR, readJson, repoModule } from './lib.mjs';
+import { Refusal, SKILL_DIR, readJson, repoModule } from './lib.mjs';
 import { SKILL_USER_AGENT, offlineFetch, runOffline } from './class-a-offline.mjs';
 import { assertBuilt, makeData, scrapedOffer } from './test-fixtures.mjs';
 
@@ -108,13 +108,15 @@ describe('runOffline', () => {
   });
 
   it('refuses providers of the class "manual", operator adapters included', async () => {
+    // a Refusal (exit 2), not an internal error (exit 4)
+    const refusal = (re) => (err) => err instanceof Refusal && re.test(err.message);
     await assert.rejects(
       runOffline({ provider: 'host-europe', tlds: ['de'], routes: {} }),
-      /class manual/,
+      refusal(/class manual/),
     );
     await assert.rejects(
       runOffline({ provider: 'aws-route53', tlds: ['com'], routes: {} }),
-      /class manual/,
+      refusal(/class manual/),
     );
   });
 
@@ -124,9 +126,13 @@ describe('runOffline', () => {
       'https://www.inwx.de/api/v1/domain/all-prices': { body: '{}' },
       'https://www.inwx.de/de/domain/pricelist/vat/1/file/csv': { body: '' },
     };
-    await assert.rejects(
-      runOffline({ provider: 'inwx', tlds: ['de'], routes }),
-      /inwx: the skill never runs this adapter; compare the official CSV with inwx-csv\.mjs/,
-    );
+    await assert.rejects(runOffline({ provider: 'inwx', tlds: ['de'], routes }), (err) => {
+      assert.ok(err instanceof Refusal, 'a Refusal (exit 2), not an internal error');
+      assert.match(
+        err.message,
+        /inwx: the skill never runs this adapter; compare the official CSV with inwx-csv\.mjs/,
+      );
+      return true;
+    });
   });
 });

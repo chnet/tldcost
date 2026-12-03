@@ -23,17 +23,49 @@ const LOCKFILES = [
   ...STANDALONE_LOCK_DIRS.map((d) => `${d}/package-lock.json`),
 ];
 
+/** Lockfile names in git. npm reads an npm-shrinkwrap.json in place of a package-lock.json. */
+const LOCK_PATTERNS = ['*package-lock.json', '*npm-shrinkwrap.json'];
+
+/** Lockfiles tracked in git, at any depth. */
+const TRACKED = execFileSync('git', ['ls-files', '--', ...LOCK_PATTERNS], { cwd: ROOT })
+  .toString()
+  .split('\n')
+  .filter(Boolean)
+  .sort();
+
 /** Package name of a lockfile key: the part after the last `node_modules/` (scoped names kept). */
 function packageName(key) {
   const i = key.lastIndexOf('node_modules/');
   return i === -1 ? key : key.slice(i + 'node_modules/'.length);
 }
 
-/** Entries of a parsed lockfile with `hasInstallScript: true` whose package is not in `allowed`. */
+/**
+ * Entries of a parsed lockfile with `hasInstallScript: true` whose package is not in `allowed`.
+ * The name is the entry's own `name` if it has one (npm writes it for an alias such as
+ * `"esbuild": "npm:other@1"`, whose key still ends in `node_modules/esbuild`), else the key's name.
+ * Throws for a lockfile without a `packages` map (lockfileVersion 1), which would hide every entry.
+ */
 function unexpectedInstallScripts(lock, allowed = ALLOWED) {
-  return Object.entries(lock.packages ?? {})
-    .filter(([key, entry]) => entry?.hasInstallScript === true && !allowed.has(packageName(key)))
-    .map(([key, entry]) => `${key}@${entry.version ?? '?'}`);
+  const packages = lock?.packages;
+  if (
+    !(lock?.lockfileVersion >= 2) ||
+    typeof packages !== 'object' ||
+    packages === null ||
+    Array.isArray(packages)
+  ) {
+    throw new Error(
+      `lockfileVersion ${lock?.lockfileVersion} without a packages map: nothing could be checked`,
+    );
+  }
+  return Object.entries(packages)
+    .filter(
+      ([key, entry]) =>
+        entry?.hasInstallScript === true && !allowed.has(entry.name ?? packageName(key)),
+    )
+    .map(([key, entry]) => {
+      const name = entry.name ?? packageName(key);
+      return `${key}@${entry.version ?? '?'}${name === packageName(key) ? '' : ` (name ${name})`}`;
+    });
 }
 
 test('packageName: plain, nested and scoped keys', () => {
@@ -45,6 +77,7 @@ test('packageName: plain, nested and scoped keys', () => {
 
 test('unexpectedInstallScripts: allowed names pass, every other name with the flag is reported', () => {
   const lock = {
+    lockfileVersion: 3,
     packages: {
       '': { name: 'root' },
       site: { name: '@tldcost/site', hasInstallScript: true }, // a workspace with its own install script
@@ -55,25 +88,41 @@ test('unexpectedInstallScripts: allowed names pass, every other name with the fl
       'node_modules/@scope/native': { version: '1.0.0', hasInstallScript: true },
       'node_modules/plain': { version: '1.0.0' },
       'node_modules/flag-false': { version: '1.0.0', hasInstallScript: false },
+      // an npm alias: the key says esbuild, the package is another one
+      'node_modules/zz/node_modules/esbuild': {
+        name: 'evil-native',
+        version: '1.0.0',
+        hasInstallScript: true,
+      },
+      // an alias of an allowed package under another key passes
+      'node_modules/esb': { name: 'esbuild', version: '0.28.2', hasInstallScript: true },
     },
   };
   assert.deepEqual(unexpectedInstallScripts(lock), [
-    'site@?',
+    'site@? (name @tldcost/site)',
     'node_modules/esbuild-wasm@0.28.2',
     'node_modules/@scope/native@1.0.0',
+    'node_modules/zz/node_modules/esbuild@1.0.0 (name evil-native)',
   ]);
 });
 
-test('every lockfile in the repository is checked', () => {
-  const tracked = execFileSync('git', ['ls-files', '--', '*package-lock.json'], { cwd: ROOT })
-    .toString()
-    .split('\n')
-    .filter(Boolean)
-    .sort();
-  assert.deepEqual(tracked, [...LOCKFILES].sort());
+test('unexpectedInstallScripts: a lockfile without a packages map fails instead of passing empty', () => {
+  const v1 = { lockfileVersion: 1, dependencies: { esbuild: { version: '0.28.2' } } };
+  assert.throws(() => unexpectedInstallScripts(v1), /lockfileVersion 1 without a packages map/);
+  assert.throws(() => unexpectedInstallScripts({ lockfileVersion: 3 }), /without a packages map/);
+  assert.throws(
+    () => unexpectedInstallScripts({ lockfileVersion: 3, packages: [] }),
+    /without a packages map/,
+  );
+  assert.throws(() => unexpectedInstallScripts({ packages: {} }), /lockfileVersion undefined/);
 });
 
-for (const file of LOCKFILES) {
+test('every lockfile in the repository is checked', () => {
+  assert.deepEqual(TRACKED, [...LOCKFILES].sort());
+});
+
+// A tracked lockfile missing from LOCKFILES fails the test above and is still checked here.
+for (const file of [...new Set([...LOCKFILES, ...TRACKED])]) {
   test(`${file}: no install script besides ${[...ALLOWED].join(', ')}`, () => {
     const lock = JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
     assert.deepEqual(

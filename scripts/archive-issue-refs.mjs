@@ -239,6 +239,9 @@ export function rewrite(path, text) {
   return { text: out, replaced, skipped };
 }
 
+/** Text for a Markdown table cell: escapes the backslash first, then the pipe. */
+export const mdCell = (s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 /**
@@ -306,8 +309,7 @@ function main(argv) {
     '| Skipped | Line | Match | Reason | Context |',
     '|---|---|---|---|---|',
     ...skipped.map(
-      (s) =>
-        `| \`${s.path}\` | ${s.line} | \`${s.match}\` | ${s.reason} | ${s.context.replace(/\|/g, '\\|')} |`,
+      (s) => `| \`${s.path}\` | ${s.line} | \`${s.match}\` | ${s.reason} | ${mdCell(s.context)} |`,
     ),
     '',
     '| Excluded (not rewritten) | Line | Match | Reason |',

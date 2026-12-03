@@ -12,6 +12,7 @@ import {
   buildManualOffer,
   issueForms,
   prRows,
+  show,
   sourceUrlFindings,
   validateOffer,
   writeOffer,
@@ -73,9 +74,11 @@ describe('parseAmount', () => {
     assert.throws(() => parseAmount(0.99), TypeError);
   });
   it('formats cents for display only', () => {
-    assert.equal(formatAmount(1162, 'USD'), '11.62 USD');
-    assert.equal(formatAmount(8, 'EUR'), '0.08 EUR');
+    assert.equal(formatAmount(1162, 'USD'), '11,62 USD');
+    assert.equal(formatAmount(8, 'EUR'), '0,08 EUR');
     assert.equal(formatAmount(null, 'EUR'), 'unknown');
+    // German decimal comma, no thousands separator (display only; readings keep the page's format)
+    assert.equal(formatAmount(123456, 'EUR'), '1234,56 EUR');
   });
 });
 
@@ -291,8 +294,8 @@ describe('buildManualOffer', () => {
       forms.map((f) => f.fields.feld),
       ['price.renewal', 'price.year1_regular'],
     );
-    assert.equal(forms[0].fields.wert_richtig, '1.49 EUR brutto pro Monat');
-    assert.equal(forms[0].fields.wert_tabelle, '0.99 EUR brutto pro Monat');
+    assert.equal(forms[0].fields.wert_richtig, '1,49 EUR brutto pro Monat');
+    assert.equal(forms[0].fields.wert_tabelle, '0,99 EUR brutto pro Monat');
     assert.equal(forms[0].fields.geprueft_am, '2026-11-28');
     assert.match(
       forms[0].url,
@@ -640,5 +643,352 @@ describe('known price to null only with --delist', () => {
         own?.cleanup();
         rmSync(dir, { recursive: true, force: true });
       });
+  });
+});
+
+describe('values in the PR table and the issue form', () => {
+  const offer = (over = {}) => ({
+    provider: 'host-europe',
+    tld: 'de',
+    currency: 'EUR',
+    vat_included: true,
+    price: { unit: 'month' },
+    evidence: { source_url: URL_HE, fetched_at: '2026-11-28T09:00:00Z' },
+    ...over,
+  });
+
+  it('prints amounts as money, recurring ones per month for a monthly price', () => {
+    assert.equal(show(offer(), 'price.year1', 99), '0,99 EUR brutto pro Monat');
+    assert.equal(show(offer(), 'price.renewal', 149), '1,49 EUR brutto pro Monat');
+    assert.equal(show(offer({ price: { unit: 'year' } }), 'price.year1', 1162), '11,62 EUR brutto');
+  });
+
+  it('prints one-off amounts and feature costs without "pro Monat"', () => {
+    assert.equal(show(offer(), 'price.setup', 0), '0,00 EUR brutto');
+    assert.equal(show(offer(), 'price.transfer_in', 500), '5,00 EUR brutto');
+    assert.equal(show(offer(), 'price.transfer_out', 500), '5,00 EUR brutto');
+    assert.equal(show(offer(), 'feature_costs.dnssec.price_cents', 100), '1,00 EUR brutto');
+  });
+
+  it('prints the term and other numbers that are not money as they are stored', () => {
+    assert.equal(show(offer(), 'price.term_years', 2), '2');
+    assert.equal(show(offer(), 'price.renewal_term_years', 1), '1');
+    assert.equal(show(offer(), 'vat_rate', 1900), '19 %');
+    assert.equal(show(offer(), 'contract.notice_period_days', 31), '31');
+    assert.equal(show(offer(), 'promo.max_per_customer', 1), '1');
+    assert.equal(show(offer(), 'price.term_years', null), 'unknown');
+  });
+
+  it('prints a feature cost with the unit of that feature', () => {
+    const feature_costs = {
+      dnssec: { unit: 'month' },
+      whois_privacy: { unit: 'year' },
+      ssl_free: { unit: 'once' },
+    };
+    const o = offer({ feature_costs });
+    assert.equal(show(o, 'feature_costs.dnssec.price_cents', 100), '1,00 EUR brutto pro Monat');
+    assert.equal(
+      show(o, 'feature_costs.whois_privacy.price_cents', 500),
+      '5,00 EUR brutto pro Jahr',
+    );
+    assert.equal(show(o, 'feature_costs.ssl_free.price_cents', 0), '0,00 EUR brutto einmalig');
+    assert.equal(show(o, 'feature_costs.api.price_cents', 100), '1,00 EUR brutto');
+  });
+
+  it('prints vat_rate as a percentage', () => {
+    assert.equal(show(offer(), 'vat_rate', 700), '7 %');
+    assert.equal(show(offer(), 'vat_rate', 1950), '19,5 %');
+    assert.equal(show(offer(), 'vat_rate', 0), '0 %');
+  });
+
+  it('adds "(n Jahre)" to a payment that covers more than one year', () => {
+    const o = offer({ price: { unit: 'year', term_years: 2, renewal_term_years: 2 } });
+    assert.equal(show(o, 'price.year1', 16000), '160,00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.year1_regular', 16000), '160,00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.renewal', 16000), '160,00 EUR brutto (2 Jahre)');
+    assert.equal(show(o, 'price.setup', 0), '0,00 EUR brutto');
+    const one = offer({ price: { unit: 'year', term_years: 1 } });
+    assert.equal(show(one, 'price.year1', 8000), '80,00 EUR brutto');
+  });
+
+  it('shows a term change as numbers in the PR table and the issue form', () => {
+    // result.offer is the offer after the change: it already has the new term
+    const result = {
+      offer: offer({ price: { unit: 'year', term_years: 2 }, currency: 'USD', vat_included: null }),
+      change: {
+        fields: [
+          { path: 'price.term_years', from: 1, to: 2 },
+          { path: 'price.year1', from: 8000, to: 16000 },
+        ],
+      },
+      gate: [],
+    };
+    const rows = prRows(result).split('\n').slice(2);
+    assert.deepEqual(rows, [
+      `| host-europe | de | price.term_years | 1 | 2 | ${URL_HE} | 2026-11-28 |`,
+      `| host-europe | de | price.year1 | 80,00 USD ohne MwSt.-Angabe | 160,00 USD ohne MwSt.-Angabe (2 Jahre) | ${URL_HE} | 2026-11-28 |`,
+    ]);
+    const forms = issueForms(result);
+    assert.equal(forms[0].fields.wert_tabelle, '1');
+    assert.equal(forms[0].fields.wert_richtig, '2');
+  });
+
+  it('shows a price removed with --delist as "unknown" next to the old amount and term', () => {
+    const result = {
+      offer: offer({ price: { unit: 'year', renewal_term_years: 2 } }),
+      change: { fields: [{ path: 'price.renewal', from: 19800, to: null }] },
+      gate: [],
+      delisted: { fields: ['renewal'], reason: 'TLD no longer offered' },
+    };
+    const lines = prRows(result).split('\n');
+    assert.equal(
+      lines[2],
+      `| host-europe | de | price.renewal | 198,00 EUR brutto (2 Jahre) | unknown | ${URL_HE} | 2026-11-28 |`,
+    );
+    assert.equal(
+      lines.at(-1),
+      'Known price removed on purpose (--delist): price.renewal. Reason: TLD no longer offered',
+    );
+    const forms = issueForms(result);
+    assert.equal(forms[0].fields.wert_tabelle, '198,00 EUR brutto (2 Jahre)');
+    assert.equal(forms[0].fields.wert_richtig, 'unknown');
+  });
+});
+
+describe('--delist reason is one plain line', () => {
+  const reading = () =>
+    Object.fromEntries(
+      Object.entries(
+        base({ register: '0,99', register_regular: undefined, promo: undefined, renew: null }),
+      ).filter(([, v]) => v !== undefined),
+    );
+  const withDelist = (delist) =>
+    buildManualOffer(reading(), { now: NOW, dataDir: fixture.dataDir, delist });
+  const ONE_LINE = (code, kind) =>
+    `--delist reason contains ${code} (${kind}): plain text on one line only, without control, format or invisible characters`;
+  const codeOf = (s) => {
+    const ch = [...s].find((c) => c.codePointAt(0) < 0x20 || c.codePointAt(0) > 0x7e);
+    return `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+  };
+
+  it('refuses line breaks, tabs and control characters, so the reason cannot add table rows', async () => {
+    for (const bad of [
+      'ok\n| fake | row |\n## heading',
+      'ok\r\nnext',
+      'ok\rnext',
+      'ok\tnext',
+      'ok\u0000',
+      'ok\u001b[31m',
+      'ok\u001f',
+    ]) {
+      const r = await withDelist(bad);
+      assert.equal(r.ok, false, JSON.stringify(bad));
+      assert.deepEqual(r.errors, [ONE_LINE(codeOf(bad), 'control character')], JSON.stringify(bad));
+    }
+  });
+
+  for (const [name, ch, kind] of [
+    ['DEL (U+007F)', '\u007f', 'control character'],
+    ['line separator (U+2028)', '\u2028', 'line or paragraph separator'],
+    ['paragraph separator (U+2029)', '\u2029', 'line or paragraph separator'],
+  ]) {
+    it(`refuses ${name}, which some renderers show as a line break or hide`, async () => {
+      const r = await withDelist(`ok${ch}| fake | row |`);
+      assert.equal(r.ok, false);
+      assert.deepEqual(r.errors, [ONE_LINE(codeOf(ch), kind)]);
+    });
+  }
+
+  it('takes a plain line with punctuation, umlauts and the 200-character limit', async () => {
+    for (const good of ['TLD wird nicht mehr angeboten (Seite geprüft).', 'x'.repeat(200)]) {
+      const r = await withDelist(good);
+      assert.equal(r.ok, true, JSON.stringify(r.errors));
+      assert.equal(r.delisted.reason, good);
+    }
+    const long = await withDelist('x'.repeat(201));
+    assert.equal(long.ok, false);
+    assert.match(
+      long.errors[0],
+      /^--delist reason: at most 200 characters; it is public and checked for e-mail, IBAN, customer or invoice number$/,
+    );
+  });
+});
+
+describe('manual-offer CLI: argument errors', () => {
+  const cli = fileURLToPath(new URL('./manual-offer.mjs', import.meta.url));
+  const USAGE_LINE =
+    /usage: manual-offer\.mjs <reading\.json> \[--format json\|pr\|issue\] \[--write\] \[--human-checked\] \[--delist REASON\] \[--data-dir DIR\]/;
+  const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+
+  it('gives usage and exit 2, no stack trace, for every kind of bad option', () => {
+    for (const args of [
+      ['reading.json', '--delist'],
+      ['reading.json', '--data-dir'],
+      ['reading.json', '--format'],
+      ['reading.json', '--no-such-option'],
+      ['reading.json', '--write=yes'],
+      ['reading.json', '--human-checked=1'],
+    ]) {
+      const r = run(args);
+      assert.equal(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
+      assert.match(r.stderr, USAGE_LINE, args.join(' '));
+      assert.doesNotMatch(
+        r.stderr,
+        /\n\s+at |node:internal|TypeError|ERR_PARSE_ARGS/,
+        args.join(' '),
+      );
+      assert.equal(r.stdout, '');
+    }
+  });
+
+  it('names the option in the message', () => {
+    assert.match(run(['reading.json', '--delist']).stderr, /--delist/);
+    assert.match(run(['reading.json', '--no-such-option']).stderr, /--no-such-option/);
+  });
+});
+
+describe('public text fields: no control, format or invisible characters (by Unicode property)', () => {
+  // Representatives of each property, all assigned in Unicode 6.3 or earlier, with a property that
+  // has not changed since: the tests do not depend on the Unicode version of the ICU in Node and
+  // never count the whole range. [character, Unicode version it was assigned in]
+  const CLASSES = [
+    [
+      'control character', // Cc: C0, DEL, C1
+      [
+        ['\u0000', '1.1'],
+        ['\u0009', '1.1'],
+        ['\u000a', '1.1'],
+        ['\u001f', '1.1'],
+        ['\u007f', '1.1'],
+        ['\u0080', '1.1'],
+        ['\u0085', '1.1'],
+        ['\u009f', '1.1'],
+      ],
+    ],
+    [
+      'line or paragraph separator', // Zl, Zp
+      [
+        ['\u2028', '1.1'],
+        ['\u2029', '1.1'],
+      ],
+    ],
+    [
+      'format character', // Cf: bidi, zero-width, tag characters, invisible operators
+      [
+        ['\u200b', '1.1'],
+        ['\u200d', '1.1'],
+        ['\u200e', '1.1'],
+        ['\u202e', '1.1'],
+        ['\u2060', '3.2'],
+        ['\u2062', '3.2'],
+        ['\u2066', '6.3'],
+        ['\u206a', '1.1'],
+        ['\u061c', '6.3'],
+        ['\ufeff', '1.1'],
+        ['\u0600', '4.0'], // Cf, not default ignorable
+        ['\ufff9', '3.0'], // Cf, not default ignorable
+        ['\u{e0001}', '3.1'],
+        ['\u{e0041}', '3.1'], // tag A: hidden ASCII text
+        ['\u{e007f}', '3.1'],
+      ],
+    ],
+    [
+      'invisible character', // Default_Ignorable_Code_Point outside Cc/Cf: fillers, selectors
+      [
+        ['\u3164', '1.1'],
+        ['\u115f', '1.1'],
+        ['\u034f', '3.2'],
+        ['\ufe0f', '3.2'],
+        ['\u{e0100}', '4.0'],
+      ],
+    ],
+    [
+      'lone surrogate', // Cs: half of a UTF-16 pair without its other half (JSON "\ud800")
+      [
+        ['\ud800', '2.0'], // first high surrogate
+        ['\udbff', '2.0'], // last high surrogate
+        ['\udc00', '2.0'], // first low surrogate
+        ['\udfff', '2.0'], // last low surrogate
+      ],
+    ],
+  ];
+  // allowed: soft hyphen (the exception), spaces, neighbours of refused characters, page text, an
+  // emoji without a variation selector
+  const ALLOWED = ' ~\u00ad\u00a0\u202f\u200a\u2010\u2027\u2030\uff01 € – „“ äöüß 😀';
+  const hex = (ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+  const message = (field, ch, kind) =>
+    `${field} contains ${hex(ch)} (${kind}): plain text on one line only, without control, format or invisible characters`;
+  const promo = (conditions) => ({ promo: { conditions, valid_until: null } });
+  const noNullReading = () =>
+    Object.fromEntries(
+      Object.entries(
+        base({ register: '0,99', register_regular: undefined, promo: undefined, renew: null }),
+      ).filter(([, v]) => v !== undefined),
+    );
+  // each field with a reading that is valid apart from the text under test
+  const FIELDS = [
+    ['--delist reason', (text) => [noNullReading(), { delist: text }]],
+    ['quote', (text) => [base({ quote: `${QUOTE} ${text}` }), {}]],
+    [
+      'promo.conditions',
+      (text) => [base(promo(`Test promo: one domain per customer. ${text}`)), {}],
+    ],
+  ];
+  const run = ([reading, extra]) =>
+    buildManualOffer(reading, { now: NOW, dataDir: fixture.dataDir, ...extra });
+
+  it('uses only representatives from Unicode 6.3 or earlier (no full-range count)', () => {
+    for (const [kind, chars] of CLASSES) {
+      for (const [ch, since] of chars) {
+        assert.ok(Number(since) <= 6.3, `${kind} ${hex(ch)} since ${since}`);
+      }
+    }
+  });
+
+  for (const [field, make] of FIELDS) {
+    for (const [kind, chars] of CLASSES) {
+      it(`${field}: refuses every ${kind}`, async () => {
+        for (const [ch] of chars) {
+          const r = await run(make(`a${ch}b`));
+          assert.equal(r.ok, false, `${field} ${hex(ch)}`);
+          assert.ok(
+            r.errors.includes(message(field, ch, kind)),
+            `${field} ${hex(ch)}: ${JSON.stringify(r.errors)}`,
+          );
+        }
+      });
+    }
+    it(`${field}: takes the soft hyphen, spaces, page text and an emoji`, async () => {
+      const r = await run(make(ALLOWED));
+      assert.equal(r.ok, true, JSON.stringify(r.errors));
+    });
+  }
+
+  it('names the first unsafe character only, and keeps the other rules of each field', async () => {
+    const r = await run(FIELDS[1][1]('\u{e0041}\u2028'));
+    assert.deepEqual(
+      r.errors.filter((e) => e.startsWith('quote contains')),
+      [message('quote', '\u{e0041}', 'format character')],
+    );
+    // length and personal data of quote and promo are checked as before, next to the new rule
+    const long = await run([base({ quote: `${QUOTE}${'x'.repeat(500)}\u2028` }), {}]);
+    assert.ok(long.errors.includes('quote is longer than 500 characters'));
+    assert.ok(long.errors.includes(message('quote', '\u2028', 'line or paragraph separator')));
+    const mail = await run([base(promo('Mail a@b.example\u3164')), {}]);
+    assert.ok(mail.errors.includes('promo.conditions looks like it contains personal data'));
+    assert.ok(mail.errors.includes(message('promo.conditions', '\u3164', 'invisible character')));
+  });
+
+  it('refuses a lone surrogate at the end and a pair in the wrong order, takes a real pair', async () => {
+    for (const [field, make] of FIELDS) {
+      // from a JSON reading: "\ud83d" alone at the end, and low before high
+      const end = await run(make(JSON.parse('"ok \\ud83d"')));
+      assert.ok(end.errors.includes(message(field, '\ud83d', 'lone surrogate')), field);
+      const swapped = await run(make('a\ude00\ud83db'));
+      assert.ok(swapped.errors.includes(message(field, '\ude00', 'lone surrogate')), field);
+      // the same two halves in the right order are one character (U+1F600), which is allowed
+      const pair = await run(make('a\ud83d\ude00b'));
+      assert.equal(pair.ok, true, `${field}: ${JSON.stringify(pair.errors)}`);
+    }
   });
 });

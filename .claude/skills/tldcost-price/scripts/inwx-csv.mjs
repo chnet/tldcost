@@ -197,21 +197,29 @@ export function prText(result) {
   return lines.join('\n');
 }
 
+const USAGE =
+  'usage: inwx-csv.mjs --csv <saved.csv> --fetched-at <UTC> --tlds a,b [--format json|pr] [--data-dir DIR]';
+
 export async function main(argv) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      csv: { type: 'string' },
-      'fetched-at': { type: 'string' },
-      tlds: { type: 'string' },
-      format: { type: 'string', default: 'json' },
-      'data-dir': { type: 'string' },
-    },
-  });
+  // bad usage is exit 2 ("input refused"), never a crash with exit 1
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: {
+        csv: { type: 'string' },
+        'fetched-at': { type: 'string' },
+        tlds: { type: 'string' },
+        format: { type: 'string', default: 'json' },
+        'data-dir': { type: 'string' },
+      },
+    }));
+  } catch (err) {
+    console.error(`${err.message}\n${USAGE}`);
+    return 2;
+  }
   if (!values.csv || !values.tlds || !['json', 'pr'].includes(values.format)) {
-    console.error(
-      'usage: inwx-csv.mjs --csv <saved.csv> --fetched-at <UTC> --tlds a,b [--format json|pr] [--data-dir DIR]',
-    );
+    console.error(USAGE);
     return 2;
   }
   let result;

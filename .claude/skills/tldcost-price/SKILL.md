@@ -52,7 +52,7 @@ Tell the person before the first step:
 ## Class `manual`: step by step
 
 1. Ask the person for: provider id, TLD, the page URL, the time they read it (UTC), and the **verbatim** page text with the price, currency, VAT statement and term (at most 500 characters).
-2. Write a reading file (JSON). Amounts are typed exactly as on the page, as strings (`"0,99"`, `"11.62"`); each one must appear in `quote` as a whole number (`"0,9"` is not found in `0,99 €`). Use `null` for a price the page says is not available. Leave a key out only if the page does not cover it (the stored value is then kept and a warning is printed). A `null` that would turn a stored first-year or renewal price (`register`, `register_regular`, `renew`) into unknown is refused (exit 2) unless `--delist "<reason>"` is given, for example when the page no longer offers the TLD; the reason is public and goes into the `--format pr` output.
+2. Write a reading file (JSON). Amounts are typed exactly as on the page, as strings (`"0,99"`, `"11.62"`); each one must appear in `quote` as a whole number (`"0,9"` is not found in `0,99 €`). Use `null` for a price the page says is not available. `register` and `renew` are required (an amount or `null`; for INWX `renew` is not entered, see below). Leave `register_regular`, `transfer` or `setup` out only if the page does not cover it: the stored value is then kept and a warning is printed. Without a promo, a missing `register_regular` is set to `register` (the price read is the list price). A `null` that would turn a stored first-year or renewal price (`register`, `register_regular`, `renew`) into unknown is refused (exit 2) unless `--delist "<reason>"` is given, for example when the page no longer offers the TLD; the reason is public and goes into the `--format pr` output: one line, at most 200 characters, checked for e-mail, IBAN, customer or invoice number. The reason, `quote` and `promo.conditions` are refused when they contain a control character (Unicode Cc), a format character (Cf: bidi, zero-width and tag characters), a line or paragraph separator (Zl, Zp), another invisible character (Default_Ignorable_Code_Point, for example U+3164 or a variation selector) or a lone surrogate (Cs, half of a UTF-16 pair, for example `\ud800` in JSON); only the soft hyphen U+00AD is allowed among them. Paste the page text as one plain line.
 
    ```json
    {
@@ -76,7 +76,8 @@ Tell the person before the first step:
    - `vat_included`: `true` gross, `false` net, `null` only when the page makes no VAT statement (non-EU providers only).
    - `unit`: `month` or `year`, as the page shows the price.
    - Optional: `term_years`, `renewal_term_years` (1-10), `vat_rate_bp` (basis points, 1900 = 19 %), `confidence` (`medium` with a quote, default; or `low`).
-   - `promo` only for a public promo shown at that time, with its conditions; never a coupon.
+   - `fetched_at`: more than 5 minutes in the future is refused; older than 30 days gives a warning (the site marks such a price as stale).
+   - `promo` only for a public promo shown at that time, with its conditions (at most 500 characters, `valid_until` `YYYY-MM-DD` or `null`); never a coupon. A promo needs `register_regular`, and `register` must be below it.
 3. In a checkout of the repository (after `npm ci` and `npm run typecheck`), run:
 
    ```sh
@@ -85,7 +86,7 @@ Tell the person before the first step:
    node .claude/skills/tldcost-price/scripts/manual-offer.mjs reading.json --format issue
    ```
 
-   The script builds the offer with the scraper's own merge (stored contract, features and promo limits stay), runs `scripts/validate-data.mjs` on a temporary copy of `data/` and applies the scraper's 30 % rule. Exit codes: 0 ok, 1 validate-data findings, 2 reading refused, 3 gate hits.
+   The script builds the offer with the scraper's own merge (stored contract, features and promo limits stay), runs `scripts/validate-data.mjs` on a temporary copy of `data/` and applies the scraper's 30 % rule. Exit codes: 0 ok, 1 validate-data findings, 2 input refused (also bad usage or a reading file that is missing or not JSON), 3 gate hits (unless `--human-checked` is given). `--data-dir DIR` checks against another copy of `data/` (tests, maintainers).
 4. **Every gate hit must be shown to the person and copied into the pull request or issue.** A hit means a regular price or renewal changed by more than 30 %, or a setup or transfer fee rose by more than 30 % or from 0. A person must compare it with the source before anything is written.
 5. Hand back:
    - with a fork and a checkout: `--write` writes `data/offers/<provider>/<tld>.json` and the price history; it refuses when there are findings, and needs `--human-checked` when there are gate hits. Then the person opens a pull request with the `--format pr` table and ticks the connection box if they work for the provider;
@@ -112,8 +113,8 @@ INWX stays maintainer-only (the terms check for automated access is still open).
      --fetched-at 2026-11-28T08:00:00Z --tlds de,com,org --format pr
    ```
 
-   The script reads only the saved file, makes no request and writes nothing. It prints every difference, the sha256 of the CSV and every hit of the scraper's 30 % rule. Exit codes: 0 compared without hits, 2 refused (bad usage, changed header), 3 gate hits.
-3. **The CSV registration price („Neu-Registrierung“) is never used.** The CSV mixes promo prices into it without marking them, and has no regular first-year price and no promo dates. First-year prices and promos go through the manual route with a verbatim quote: `manual-offer.mjs` with `register`, optionally `register_regular` and `promo`. For INWX it refuses `renew`, `transfer`, `setup` and terms (they stay as stored or come from the CSV comparison), and it refuses a currency, VAT mode or unit other than the stored offer's (INWX offers are net, per year).
+   The script reads only the saved file, makes no request and writes nothing. It prints every difference, the sha256 of the CSV and every hit of the scraper's 30 % rule. Exit codes: 0 compared without hits, 2 refused (bad usage, a missing or unreadable CSV, changed header), 3 gate hits.
+3. **The CSV registration price („Neu-Registrierung“) is never used.** The CSV mixes promo prices into it without marking them, and has no regular first-year price and no promo dates. First-year prices and promos go through the manual route with a verbatim quote: `manual-offer.mjs` with `register`, optionally `register_regular` and `promo`. For INWX it refuses `renew`, `transfer`, `setup`, terms and `vat_rate_bp` (they stay as stored or come from the CSV comparison), and it refuses a currency, VAT mode or unit other than the stored offer's (INWX offers are net, per year).
 4. The weekly update of the repository keeps maintaining the INWX offers; it may replace a hand entry in its next run.
 
 ## Class `automatic`: offline only
@@ -123,7 +124,7 @@ node .claude/skills/tldcost-price/scripts/class-a-offline.mjs --provider strato 
   --routes .claude/skills/tldcost-price/examples/strato-routes.json
 ```
 
-This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository.
+This runs the provider's adapter, merge, gate and plausibility check of the repository in dry-run against saved pages listed in the routes file. A URL without a saved page fails the run; nothing is fetched and nothing is written. Live collection stays with the weekly update of the repository. Exit codes: 0 no gate violation, 1 gate violation (the scraper's rule), 2 refused (bad usage, a routes file that is missing or not JSON, a provider outside the classes `automatic` and `automatic_maintainer_only`, or a `csv_only` provider).
 
 **User-Agent for runs by skill users** (owner decision 2026-11-28): `tldcost-skill/0.1.0-user-run (+https://tldcost.io/methodik/)`: its own product token `tldcost-skill`, marked `user-run`, never `tldcost-bot`, which stays for the project's own runs (`SKILL_USER_AGENT` in `scripts/class-a-offline.mjs`). The skill makes no live request today, so the token is only defined, not sent to any provider.
 

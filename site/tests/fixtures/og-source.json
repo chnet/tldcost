@@ -1,0 +1,7 @@
+{
+  "$comment": "sha256 of the page each public/og PNG was rendered from; written by scripts/og-images.mjs",
+  "sha256": {
+    "de": "87c6c3602641623ed85a18d6e29aa77f3f242e326e39f8ff800e39bd9418b9d3",
+    "en": "1293e1408d1984962e347c1f1afcab0e4b42282a5619554b6909464de62159f3"
+  }
+}

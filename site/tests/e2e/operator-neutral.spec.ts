@@ -11,15 +11,15 @@ const B = `http://127.0.0.1:${PORT_B}`;
 
 // Land is not sortable (the country is no ranking signal): its ?sort= is ignored
 for (const col of COLUMNS.filter((c) => c.sortable !== false).map((c) => c.id)) {
-  test(`order with and without operator flag is identical: ${col}`, async ({ page }) => {
+  // build A in `page`, build B in a second page of the same context, loaded at the same time
+  test(`order with and without operator flag is identical: ${col}`, async ({ page, context }) => {
+    const pageB = await context.newPage();
     for (const tld of FIXTURE_PAYLOAD.tlds) {
       for (const dir of ['asc', 'desc'] as const) {
         for (const vat of ['gross', 'net'] as const) {
           const q = `/?tld=${tld}&sort=${col}&dir=${dir}&vat=${vat}`;
-          await open(page, q);
-          const a = await providerOrder(page);
-          await open(page, B + q);
-          const b = await providerOrder(page);
+          await Promise.all([open(page, q), open(pageB, B + q)]);
+          const [a, b] = await Promise.all([providerOrder(page), providerOrder(pageB)]);
           const expected = orderedRows(FIXTURE_PAYLOAD, {
             tld,
             sort: col,
@@ -34,6 +34,7 @@ for (const col of COLUMNS.filter((c) => c.sortable !== false).map((c) => c.id)) 
         }
       }
     }
+    await pageB.close();
   });
 }
 

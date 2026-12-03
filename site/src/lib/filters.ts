@@ -89,7 +89,9 @@ export function parseFilters(
   raw: string | null,
   byId: ReadonlyMap<string, ColumnDef> = COLUMN_BY_ID,
 ): Filters {
-  const out: Record<string, Filter> = {};
+  // no prototype: `id` comes from the URL (only known column ids are written, but a plain object
+  // would also carry __proto__/constructor)
+  const out: Record<string, Filter> = Object.create(null) as Record<string, Filter>;
   if (!raw) return out;
   for (const part of raw.split(';')) {
     const i = part.indexOf(':');

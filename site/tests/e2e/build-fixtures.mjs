@@ -10,6 +10,13 @@ const site = resolve(import.meta.dirname, '../..');
 const out = join(site, 'dist-e2e');
 const dataA = join(site, 'tests/fixtures/data');
 const dataB = join(out, 'data-b');
+// Astro keeps rendered Markdown in its data store (node_modules/.astro) and reuses it when the
+// Markdown file is unchanged, even when TLDCOST_DATA_DIR changes. The provider table on /methodik/
+// is rendered from the data directory (src/lib/provider-sources.mjs), so a reused store would show
+// the providers of the previous build. Each variant starts without a store, and none is left
+// behind for the next real build.
+const astroStore = join(site, 'node_modules', '.astro');
+const dropStore = () => rmSync(astroStore, { recursive: true, force: true });
 
 rmSync(out, { recursive: true, force: true });
 cpSync(dataA, dataB, { recursive: true });
@@ -25,9 +32,11 @@ for (const [name, data] of [
   ['a', dataA],
   ['b', dataB],
 ]) {
+  dropStore();
   execFileSync('npx', ['astro', 'build', '--silent'], {
     cwd: site,
     stdio: 'inherit',
     env: { ...process.env, TLDCOST_DATA_DIR: data, TLDCOST_OUT_DIR: join(out, name) },
   });
 }
+dropStore();

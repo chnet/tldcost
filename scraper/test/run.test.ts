@@ -33,6 +33,7 @@ import {
   exitCode,
   gate,
   historyFile,
+  keptValueWarnings,
   mergeOffer,
   plausibilityLines,
   unknownFees,
@@ -855,6 +856,7 @@ describe('run', () => {
       },
     ]);
     expect(report.providers[0]?.warnings).toEqual([
+      '.de: sale, year1_regular 1000 kept from the stored offer (maintained by hand): compare the list price',
       '.com: first-year sale without a stored promo, offer not written',
     ]);
     expect(exitCode(report)).toBe(0);
@@ -1517,5 +1519,97 @@ describe('.ai by hand (#28): the adapters keep skipping .ai, a stored manual off
     expect(
       Object.keys(files).map((p) => readFileSync(join(dir, 'offers', p, 'ai.json'), 'utf8')),
     ).toEqual(before);
+  });
+});
+
+describe('kept values (run report warnings)', () => {
+  /** A scraped offer without the given price fields (the source did not send them). */
+  const without = (
+    tld: string,
+    keys: (keyof ScrapedOffer['price'])[],
+    extra: Partial<ScrapedOffer> = {},
+  ) => {
+    const o = { ...scraped(tld), ...extra, price: { ...scraped(tld).price } };
+    for (const k of keys) delete o.price[k];
+    return o;
+  };
+  const stored = (over: Partial<Offer['price']> = {}, promo: Offer['promo'] = null): Offer => ({
+    ...mergeOffer('reg', undefined, scraped('de')),
+    price: { ...mergeOffer('reg', undefined, scraped('de')).price, ...over },
+    promo,
+  });
+  const sale = { promoRequired: 'first-year sale (registration < renewal) without a stored promo' };
+
+  it('names a list price kept during a sale and a transfer price kept without a new one', () => {
+    expect(
+      keptValueWarnings(stored({ year1_regular: 3120 }), without('de', ['year1_regular'], sale)),
+    ).toEqual([
+      'sale, year1_regular 3120 kept from the stored offer (maintained by hand): compare the list price',
+    ]);
+    expect(keptValueWarnings(stored({ transfer_in: 390 }), without('de', ['transfer_in']))).toEqual(
+      ['no transfer price in this run, stored transfer_in 390 kept'],
+    );
+  });
+
+  it('stays silent when nothing is kept', () => {
+    // no stored offer
+    expect(
+      keptValueWarnings(undefined, without('de', ['year1_regular', 'transfer_in'], sale)),
+    ).toEqual([]);
+    // the source sent the value (also an explicit null: that is unknownFees' case)
+    expect(
+      keptValueWarnings(stored({ year1_regular: 3120 }), { ...scraped('de'), ...sale }),
+    ).toEqual([]);
+    expect(keptValueWarnings(stored(), scraped('de', { transfer_in: null }))).toEqual([]);
+    // no sale: a missing list price is kept silently as before
+    expect(
+      keptValueWarnings(stored({ year1_regular: 3120 }), without('de', ['year1_regular'])),
+    ).toEqual([]);
+    // nothing stored to keep
+    expect(
+      keptValueWarnings(
+        stored({ year1_regular: null, transfer_in: null }),
+        without('de', ['year1_regular', 'transfer_in'], sale),
+      ),
+    ).toEqual([]);
+  });
+
+  it('reports both under the provider of a written offer and keeps the values', async () => {
+    provider('reg');
+    writeOffer(
+      stored(
+        { year1: 900, year1_regular: 3120, transfer_in: 390 },
+        { conditions: 'Sale', valid_until: null },
+      ),
+    );
+    const s = without('de', ['year1_regular', 'transfer_in'], { ...sale, promo: undefined });
+    const report = await run(
+      opts([adapter('reg', { offers: [{ ...s, price: { ...s.price, year1: 900 } }] })]),
+    );
+    expect(readOffer('reg', 'de').price).toMatchObject({
+      year1: 900,
+      year1_regular: 3120,
+      transfer_in: 390,
+    });
+    expect(report.violations).toEqual([]);
+    expect(report.providers[0]?.warnings).toEqual([
+      '.de: sale, year1_regular 3120 kept from the stored offer (maintained by hand): compare the list price',
+      '.de: no transfer price in this run, stored transfer_in 390 kept',
+    ]);
+    expect(summarize(report)).toContain(
+      '  warning: .de: no transfer price in this run, stored transfer_in 390 kept',
+    );
+    expect(exitCode(report)).toBe(0);
+  });
+
+  it('adds nothing for an offer that is not written', async () => {
+    provider('reg');
+    writeOffer(stored({ year1_regular: 3120 }));
+    const report = await run(
+      opts([adapter('reg', { offers: [without('de', ['year1_regular'], sale)] })]),
+    );
+    expect(report.providers[0]?.warnings).toEqual([
+      '.de: first-year sale (registration < renewal) without a stored promo, offer not written',
+    ]);
   });
 });

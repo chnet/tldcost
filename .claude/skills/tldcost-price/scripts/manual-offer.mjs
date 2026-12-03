@@ -28,6 +28,7 @@ import {
   keepUnknown,
   parseAmount,
   providerClass,
+  unsafeChar,
   readJson,
   repoModule,
   loadClasses,
@@ -66,6 +67,16 @@ const COUPON_QUERY = /(coupon|voucher|gutschein|promo_?code|rabattcode)/i;
 const PERSONAL = [/@/, /\bIBAN\b/i, /kundennummer|customer (number|id)|rechnungsnummer|invoice/i];
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?Z$/;
 const DAY_MS = 86400000;
+/**
+ * Error for a public text field (--delist reason, quote, promo.conditions) with a character that
+ * breaks a line or a table row, reorders the text or cannot be seen (lib.mjs unsafeChar), or null.
+ */
+function unsafeTextError(field, text) {
+  const u = unsafeChar(text);
+  return u
+    ? `${field} contains ${u.code} (${u.kind}): plain text on one line only, without control, format or invisible characters`
+    : null;
+}
 /**
  * Price fields that a reading may turn from a known amount into null only with an explicit
  * `delist` reason: a forgotten null in a reading would otherwise erase the price without a gate hit
@@ -139,10 +150,15 @@ export async function buildManualOffer(
     if (typeof delist !== 'string' || !delist.trim()) {
       return { ok: false, errors: ['--delist needs a reason, e.g. "TLD no longer offered"'] };
     }
+    // the reason goes into the pull request text: one line, so it cannot add table rows or headings
+    const unsafe = unsafeTextError('--delist reason', delist);
+    if (unsafe) return { ok: false, errors: [unsafe] };
     if (delist.length > 200 || personalData(delist)) {
       return {
         ok: false,
-        errors: ['--delist reason: at most 200 characters and no personal data (it is public)'],
+        errors: [
+          '--delist reason: at most 200 characters; it is public and checked for e-mail, IBAN, customer or invoice number',
+        ],
       };
     }
   }
@@ -226,6 +242,8 @@ export async function buildManualOffer(
   if (!quote.trim())
     errors.push('quote is required: the verbatim page text with price, currency, VAT and term');
   if (quote.length > 500) errors.push('quote is longer than 500 characters');
+  const unsafeQuote = unsafeTextError('quote', quote);
+  if (unsafeQuote) errors.push(unsafeQuote);
   if (personalData(quote)) {
     errors.push(
       'quote looks like it contains personal data (e-mail, IBAN, customer or invoice number)',
@@ -298,6 +316,8 @@ export async function buildManualOffer(
       if (personalData(p.conditions)) {
         errors.push('promo.conditions looks like it contains personal data');
       }
+      const unsafePromo = unsafeTextError('promo.conditions', p.conditions);
+      if (unsafePromo) errors.push(unsafePromo);
       if (promo.valid_until !== null && !/^\d{4}-\d{2}-\d{2}$/.test(promo.valid_until)) {
         errors.push('promo.valid_until must be YYYY-MM-DD or null');
       }
@@ -504,12 +524,56 @@ export async function writeOffer(offer, { root = REPO_ROOT, dataDir = join(root,
 }
 
 const vatWord = (v) => (v === true ? 'brutto' : v === false ? 'netto' : 'ohne MwSt.-Angabe');
-const show = (offer, field, value) => {
-  if (typeof value !== 'number')
-    return value === null || value === undefined ? 'unknown' : String(value);
-  const month =
-    offer.price.unit === 'month' && field !== 'price.setup' && field !== 'price.transfer_in';
-  return `${formatAmount(value, offer.currency)} ${vatWord(offer.vat_included)}${month ? ' pro Monat' : ''}`;
+/** Recurring price fields: in the offer currency, per price.unit (year or month). */
+const RECURRING = new Set([
+  'price.year1',
+  'price.year1_regular',
+  'price.renewal',
+  'price.year2',
+  'price.year3',
+]);
+/** One-off price fields: in the offer currency, never per month. */
+const ONE_OFF = new Set(['price.setup', 'price.transfer_in', 'price.transfer_out']);
+const isMoney = (field) =>
+  RECURRING.has(field) || ONE_OFF.has(field) || /^feature_costs\.[^.]+\.price_cents$/.test(field);
+
+const FEATURE_COST = /^feature_costs\.([^.]+)\.price_cents$/;
+const UNIT_WORD = { month: ' pro Monat', year: ' pro Jahr', once: ' einmalig' };
+/** Years covered by one payment of a recurring field, from term_years / renewal_term_years. */
+const TERM_OF = {
+  'price.year1': 'term_years',
+  'price.year1_regular': 'term_years',
+  'price.renewal': 'renewal_term_years',
+};
+
+/**
+ * A changed value as the PR table and the issue form show it. Only amounts are money; vat_rate
+ * (basis points) is a percentage; every other number (term_years, renewal_term_years, contract
+ * months and days, max_per_customer) is printed as it is stored. `terms` gives term_years and
+ * renewal_term_years for the side shown (old or new value); a payment that covers more than one
+ * year gets "(n Jahre)".
+ */
+export const show = (offer, field, value, terms = offer.price) => {
+  if (value === null || value === undefined) return 'unknown';
+  if (typeof value !== 'number') return String(value);
+  if (field === 'vat_rate') return `${String(value / 100).replace('.', ',')} %`;
+  if (!isMoney(field)) return String(value);
+  const money = `${formatAmount(value, offer.currency)} ${vatWord(offer.vat_included)}`;
+  const feature = FEATURE_COST.exec(field);
+  if (feature) return `${money}${UNIT_WORD[offer.feature_costs?.[feature[1]]?.unit] ?? ''}`;
+  const month = offer.price.unit === 'month' && RECURRING.has(field);
+  const years = terms?.[TERM_OF[field]];
+  return `${money}${month ? ' pro Monat' : ''}${years > 1 ? ` (${years} Jahre)` : ''}`;
+};
+
+/** term_years and renewal_term_years before ('from') or after ('to') the change. */
+const termsAt = (result, side) => {
+  const t = { ...result.offer.price };
+  for (const f of result.change.fields) {
+    if (f.path === 'price.term_years' || f.path === 'price.renewal_term_years')
+      t[f.path.slice('price.'.length)] = f[side];
+  }
+  return t;
 };
 
 /** Rows for the "Data" table of the pull request template. */
@@ -520,7 +584,7 @@ export function prRows(result) {
     '| Provider | TLD | Field | Old | New | Source (`source_url`) | Checked on |\n|---|---|---|---|---|---|---|';
   const rows = change.fields.map(
     (f) =>
-      `| ${offer.provider} | ${offer.tld} | ${f.path} | ${show(offer, f.path, f.from)} | ${show(offer, f.path, f.to)} | ${offer.evidence.source_url} | ${day} |`,
+      `| ${offer.provider} | ${offer.tld} | ${f.path} | ${show(offer, f.path, f.from, termsAt(result, 'from'))} | ${show(offer, f.path, f.to, termsAt(result, 'to'))} | ${offer.evidence.source_url} | ${day} |`,
   );
   const gate = result.gate.length
     ? `\n\nNeeds a human check (30 % rule of the scraper gate):\n${result.gate.map((g) => `- ${g}`).join('\n')}`
@@ -545,8 +609,8 @@ export function issueForms(result) {
         anbieter: offer.provider,
         tld: offer.tld,
         feld: f.path,
-        wert_tabelle: show(offer, f.path, f.from),
-        wert_richtig: show(offer, f.path, f.to),
+        wert_tabelle: show(offer, f.path, f.from, termsAt(result, 'from')),
+        wert_richtig: show(offer, f.path, f.to, termsAt(result, 'to')),
         quelle: offer.evidence.source_url,
         geprueft_am: offer.evidence.fetched_at.slice(0, 10),
       };
@@ -555,29 +619,44 @@ export function issueForms(result) {
     });
 }
 
+const USAGE =
+  'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]';
+
 export async function main(argv) {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      format: { type: 'string', default: 'json' },
-      write: { type: 'boolean', default: false },
-      'human-checked': { type: 'boolean', default: false },
-      delist: { type: 'string' },
-      'data-dir': { type: 'string' },
-    },
-  });
+  // bad usage and an unreadable reading are exit 2 ("input refused"), never a crash with exit 1,
+  // which means validate-data findings
+  let values, positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        format: { type: 'string', default: 'json' },
+        write: { type: 'boolean', default: false },
+        'human-checked': { type: 'boolean', default: false },
+        delist: { type: 'string' },
+        'data-dir': { type: 'string' },
+      },
+    }));
+  } catch (err) {
+    console.error(`${err.message}\n${USAGE}`);
+    return 2;
+  }
   if (positionals.length !== 1 || !['json', 'pr', 'issue'].includes(values.format)) {
-    console.error(
-      'usage: manual-offer.mjs <reading.json> [--format json|pr|issue] [--write] [--human-checked] [--delist REASON] [--data-dir DIR]',
-    );
+    console.error(USAGE);
     return 2;
   }
   const opts = values['data-dir'] ? { dataDir: resolve(values['data-dir']) } : {};
-  const result = await buildManualOffer(JSON.parse(readFileSync(positionals[0], 'utf8')), {
-    ...opts,
-    delist: values.delist,
-  });
+  let reading;
+  try {
+    reading = JSON.parse(readFileSync(positionals[0], 'utf8'));
+  } catch (err) {
+    console.error(
+      `Reading refused:\n  - ${positionals[0]}: not a readable JSON file (${err.code ?? err.name})`,
+    );
+    return 2;
+  }
+  const result = await buildManualOffer(reading, { ...opts, delist: values.delist });
   if (!result.ok) {
     console.error(`Reading refused:\n  - ${result.errors.join('\n  - ')}`);
     return 2;

@@ -5,6 +5,7 @@ import {
   DEFAULT_TTL_MS,
   NotFoundError,
   USER_AGENT,
+  trimTrailingSlashes,
 } from '../src/api.js';
 import { BASE, fakeApi, fixture } from './helpers.js';
 
@@ -83,5 +84,45 @@ describe('ApiClient', () => {
     expect(f.url).toBe('https://tldcost.io/api/v1/tlds.json');
     expect(Date.parse(f.retrieved_at)).not.toBeNaN();
     expect(fetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe('trimTrailingSlashes (code scanning js/polynomial-redos)', () => {
+  it('removes every trailing slash and nothing else', () => {
+    expect(trimTrailingSlashes('https://x.test/api///')).toBe('https://x.test/api');
+    expect(trimTrailingSlashes('https://x.test/api')).toBe('https://x.test/api');
+    expect(trimTrailingSlashes('https://x.test//a/')).toBe('https://x.test//a');
+    expect(trimTrailingSlashes('///')).toBe('');
+    expect(trimTrailingSlashes('')).toBe('');
+  });
+
+  it('is linear: worst case only slashes, and slashes before another character', () => {
+    // Timing against a reference pass over the same input in the same run: it subtracts the idle
+    // cost. The 50 ms limit is far above the loop (well under 1 ms) and far below a backtracking
+    // /\/+$/, which needs hundreds of milliseconds for 20,000 slashes before an 'x'.
+    const N = 20_000;
+    const slashes = '/'.repeat(N);
+    const tricky = `${slashes}x`;
+    const time = (fn: () => unknown) => {
+      const runs = [0, 1, 2].map(() => {
+        const t = performance.now();
+        fn();
+        return performance.now() - t;
+      });
+      return runs.sort((a, b) => a - b)[1] as number; // median of 3
+    };
+    const reference = time(() => {
+      let n = 0;
+      for (let i = 0; i < slashes.length; i++) if (slashes.charCodeAt(i) === 47) n++;
+      return n;
+    });
+    expect(trimTrailingSlashes(slashes)).toBe(''); // worst case of the loop: every character
+    expect(trimTrailingSlashes(tricky)).toBe(tricky);
+    expect(time(() => trimTrailingSlashes(slashes)) - reference).toBeLessThan(50);
+    expect(time(() => trimTrailingSlashes(tricky)) - reference).toBeLessThan(50);
+  });
+
+  it('is what the client uses for its base URL', () => {
+    expect(new ApiClient({ baseUrl: 'https://x.test/base//' }).baseUrl).toBe('https://x.test/base');
   });
 });

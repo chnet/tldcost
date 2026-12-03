@@ -232,10 +232,7 @@ describe('compareCsv', () => {
       text,
       /Official INWX CSV \(https:\/\/www\.inwx\.de\/de\/domain\/pricelist\/vat\/1\/file\/csv\), saved 2026-11-28T08:00:00Z, sha256:[0-9a-f]{64}\./,
     );
-    assert.match(
-      text,
-      /\| inwx \| org \| price\.renewal \| 10\.00 EUR netto \| 15\.00 EUR netto \|/,
-    );
+    assert.match(text, /\| inwx \| org \| price\.renewal \| 10,00 EUR netto \| 15,00 EUR netto \|/);
     assert.match(text, /\| inwx \| tk \| \(not-listed\) \| \| \|/);
     assert.ok(!/\| de \|/.test(text), 'no row for a TLD without a difference');
     assert.match(
@@ -358,7 +355,7 @@ describe('inwx-csv CLI', () => {
     assert.equal(r.status, 0, r.stderr);
     assert.match(
       r.stdout,
-      /\| inwx \| com \| price\.renewal \| 14\.00 EUR netto \| 15\.50 EUR netto \|/,
+      /\| inwx \| com \| price\.renewal \| 14,00 EUR netto \| 15,50 EUR netto \|/,
     );
   });
 

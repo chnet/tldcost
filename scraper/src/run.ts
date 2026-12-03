@@ -245,6 +245,32 @@ export function unknownFees(existing: Offer | undefined, next: Offer): string[] 
 }
 
 /**
+ * Price values this run did not deliver that the merge keeps from the stored offer (mergeOffer keeps
+ * every price field the source does not set). Reported for a human check, never blocking:
+ * - year1_regular during a sale the source cannot describe (`promoRequired`, e.g. Porkbun's
+ *   first-year sale: the API has no list price). The hand-maintained list price stays; a list price
+ *   change during the sale would otherwise go unnoticed (it is not in the history, the gate sees no
+ *   change).
+ * - transfer_in missing from this run's price (e.g. Hetzner without a transfer row for the TLD):
+ *   the stored transfer price stays.
+ */
+export function keptValueWarnings(existing: Offer | undefined, s: ScrapedOffer): string[] {
+  if (!existing) return [];
+  const out: string[] = [];
+  const regular = existing.price.year1_regular;
+  if (s.promoRequired && s.price.year1_regular === undefined && typeof regular === 'number') {
+    out.push(
+      `sale, year1_regular ${regular} kept from the stored offer (maintained by hand): compare the list price`,
+    );
+  }
+  const transfer = existing.price.transfer_in;
+  if (s.price.transfer_in === undefined && typeof transfer === 'number') {
+    out.push(`no transfer price in this run, stored transfer_in ${transfer} kept`);
+  }
+  return out;
+}
+
+/**
  * The scraped fields replace their counterparts; manual fields (vat_rate, contract, features,
  * feature_costs, provider_verified, price fields the source does not set) stay.
  */
@@ -574,6 +600,8 @@ export async function run(opts: RunOptions): Promise<RunReport> {
         continue;
       }
       if (derived.warning) providerReport.warnings.push(`.${s.tld}: ${derived.warning}`);
+      for (const w of keptValueWarnings(existing, s))
+        providerReport.warnings.push(`.${s.tld}: ${w}`);
       report.changes.push(compareOffer(existing, next));
       pending.push({ file, value: next });
       if (history) pending.push(history);

@@ -3,8 +3,8 @@
 Collects public domain prices and the ECB reference rates into `data/`. One adapter per
 provider; `run.ts` merges the results into `data/offers/<provider>/<tld>.json`, applies the
 plausibility gate and writes `data/fx/<ECB date>.json`. When an offer's price state changes, it
-also appends an entry to `data/history/<provider>/<tld>.json` (`npm run history:sync` does the
-same for every stored offer, e.g. after a hand edit; nothing is fetched).
+also appends an entry to `data/history/<provider>/<tld>.json` (`npm run history:sync` in the repo
+root does the same for every stored offer, e.g. after a hand edit; nothing is fetched).
 
 ```sh
 npm run scrape -w scraper -- --dry-run            # fetch, print the diff, write nothing

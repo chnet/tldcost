@@ -32,8 +32,8 @@
     "prepare": "husky || true"
   },
   "devDependencies": {
-    "@aws-sdk/client-secrets-manager": "^3.1167.0",
-    "@aws-sdk/client-sts": "^3.1167.0",
+    "@aws-sdk/client-secrets-manager": "^3.1169.0",
+    "@aws-sdk/client-sts": "^3.1169.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "^5.1.0",

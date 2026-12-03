@@ -303,6 +303,33 @@ describe('HttpClient: compressed bodies', () => {
     expect(lines[1]).not.toContain('y'.repeat(59));
   });
 
+  it('decodes with the full Content-Encoding value, also when "deflate" comes after the 64 logged characters', async () => {
+    // "deflate" starts at character 72: only the full header names it, the logged cut does not
+    const ce = `identity, ${'x'.repeat(60)}, deflate`;
+    expect(ce.indexOf('deflate')).toBeGreaterThan(MAX_LOGGED_ENCODING);
+    expect(logEncoding(ce)).not.toContain('deflate');
+    const zlib = new Uint8Array(deflateSync(plain));
+    const { http, lines } = withLog({
+      'https://z.example/long': { bytes: zlib, headers: { 'content-encoding': ce } },
+    });
+    expect((await http.get('https://z.example/long')).text).toBe(JSON_TEXT);
+    expect(lines).toEqual([
+      `https://z.example/long: decode path deflate (Content-Encoding: ${ce.slice(0, MAX_LOGGED_ENCODING)}…)`,
+    ]);
+    // robots.txt path: the same header on a zlib robots.txt; its Disallow line must be read
+    const { http: http2 } = testHttp({
+      'https://r.example/robots.txt': {
+        bytes: new Uint8Array(deflateSync('User-agent: *\nDisallow: /private\n')),
+        headers: { 'content-encoding': ce },
+      },
+      'https://r.example/ok': { body: 'ok' },
+    });
+    expect((await http2.get('https://r.example/ok')).text).toBe('ok');
+    await expect(http2.get('https://r.example/private')).rejects.toThrow(
+      'disallowed by robots.txt',
+    );
+  });
+
   it('logs no decode path for a plain body without Content-Encoding, and never body content', async () => {
     const { http, lines } = withLog({
       'https://z.example/p': { body: JSON_TEXT },

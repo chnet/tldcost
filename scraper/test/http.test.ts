@@ -481,7 +481,7 @@ describe('HttpClient: body size cap while reading (also what fetch itself inflat
    * gzip in 64 KiB writes, honouring backpressure. It records the bytes handed to the socket and
    * whether the client closed the connection before everything was written.
    */
-  async function gzipServer(payload: Uint8Array) {
+  async function gzipServer(payload: Uint8Array, status = 200) {
     const stats = { written: 0, total: payload.length, finished: false, closed: false };
     let onClose: () => void = () => {};
     const closed = new Promise<void>((resolve) => (onClose = resolve));
@@ -490,7 +490,7 @@ describe('HttpClient: body size cap while reading (also what fetch itself inflat
         res.writeHead(404).end();
         return;
       }
-      res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' });
+      res.writeHead(status, { 'content-type': 'application/json', 'content-encoding': 'gzip' });
       res.on('close', () => {
         stats.closed = true;
         onClose();
@@ -546,6 +546,62 @@ describe('HttpClient: body size cap while reading (also what fetch itself inflat
     // reader hits the cap after about 20 MiB and the abort must stop the socket
     const srv = await gzipServer(
       new Uint8Array(gzipSync(randomBytes(64 * 1024 * 1024), { level: 0 })),
+    );
+    try {
+      const outcome = await srv.http.get('https://bomb.example/all-prices').then(
+        (r) => `resolved with ${r.bytes.length} bytes`,
+        (e: unknown) => (e instanceof HttpError ? e.message : `other: ${String(e)}`),
+      );
+      expect(outcome).toBe('body larger than 20971520 bytes, refused');
+      await srv.closed;
+      expect(srv.stats.closed).toBe(true);
+      expect(srv.stats.finished).toBe(false);
+      expect(srv.stats.written).toBeLessThan(srv.stats.total / 2);
+    } finally {
+      srv.close();
+    }
+  }, 20_000);
+
+  it('a 429 or 503 body over the cap: the drain before a retry is capped, no retry follows', async () => {
+    for (const status of [429, 503]) {
+      const streams: { cancelled: boolean; pulled: number }[] = [];
+      let signal: AbortSignal | undefined;
+      const chunk = new Uint8Array(1024 * 1024);
+      const fetch = (async (input: URL | string, init?: RequestInit) => {
+        if (String(input).endsWith('/robots.txt')) return new Response(null, { status: 404 });
+        signal = init?.signal ?? undefined;
+        const stream = { cancelled: false, pulled: 0 };
+        streams.push(stream);
+        const body = new ReadableStream<Uint8Array>({
+          pull(c) {
+            if (stream.pulled >= 2 * CAP) return c.close();
+            stream.pulled += chunk.length;
+            c.enqueue(chunk);
+          },
+          cancel() {
+            stream.cancelled = true;
+          },
+        });
+        return new Response(body, { status, headers: { 'retry-after': '1' } });
+      }) as typeof globalThis.fetch;
+      const { http } = testHttp({}, { fetch });
+      const outcome = await http.get('https://d.example/busy').then(
+        (r) => `resolved with ${r.bytes.length} bytes`,
+        (e: unknown) => (e instanceof HttpError ? e.message : `other: ${String(e)}`),
+      );
+      expect(outcome).toBe('body larger than 20971520 bytes, refused');
+      // refused while draining the first answer: one request, its reader cancelled, aborted
+      expect(streams).toHaveLength(1);
+      expect(streams[0]?.cancelled).toBe(true);
+      expect(streams[0]?.pulled).toBeLessThan(2 * CAP);
+      expect(signal?.aborted).toBe(true);
+    }
+  });
+
+  it('loopback, real fetch: a 503 with a body over the cap stops the socket while draining', async () => {
+    const srv = await gzipServer(
+      new Uint8Array(gzipSync(randomBytes(64 * 1024 * 1024), { level: 0 })),
+      503,
     );
     try {
       const outcome = await srv.http.get('https://bomb.example/all-prices').then(

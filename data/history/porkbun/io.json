@@ -30,6 +30,20 @@
         "url": "https://porkbun.com/products/domains",
         "fetched_at": "2026-11-23T18:41:31Z"
       }
+    },
+    {
+      "date": "2026-12-07",
+      "currency": "USD",
+      "vat_included": null,
+      "unit": "year",
+      "setup": 0,
+      "year1": 2812,
+      "renewal": 5180,
+      "transfer_in": 5180,
+      "source": {
+        "url": "https://porkbun.com/products/domains",
+        "fetched_at": "2026-12-07T20:07:12Z"
+      }
     }
   ]
 }

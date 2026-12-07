@@ -49,9 +49,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/shop-domain/",
-    "fetched_at": "2026-11-23T18:41:43Z",
+    "fetched_at": "2026-12-07T20:07:23Z",
     "method": "scrape",
-    "evidence_hash": "sha256:7cbdfe310d00990b56517aa7f238f0b18b2f352f7dd6983c3b4698c7ebf91194",
+    "evidence_hash": "sha256:545c511d74b60c60bc3cb6f1914ed3775c6a3a6187ca7afc3e188e1b2d098acb",
     "confidence": "high"
   },
   "provider_verified": false

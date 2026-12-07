@@ -49,9 +49,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/de-domain/",
-    "fetched_at": "2026-11-23T18:41:35Z",
+    "fetched_at": "2026-12-07T20:07:15Z",
     "method": "scrape",
-    "evidence_hash": "sha256:6e38730b1d2c45f3914f622bd802465201fc73b0347bccef9f3a063ce8c6185a",
+    "evidence_hash": "sha256:1cbed83ac9ef7be57292d023c4016c6917b75115a05de54970d8d98914a4697a",
     "confidence": "high"
   },
   "provider_verified": false

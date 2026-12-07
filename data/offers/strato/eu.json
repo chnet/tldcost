@@ -49,9 +49,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/eu-domain/",
-    "fetched_at": "2026-11-23T18:41:39Z",
+    "fetched_at": "2026-12-07T20:07:19Z",
     "method": "scrape",
-    "evidence_hash": "sha256:ec645cd5afcb20e8298f07595bbe11953aab22968cd5f33e947144cf2c669b7e",
+    "evidence_hash": "sha256:58a1b105153caefa9ec302d0ddde1382cc181bad4a4f32495bf22be03ca8e185",
     "confidence": "high"
   },
   "provider_verified": false

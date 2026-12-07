@@ -45,9 +45,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/cloud-domain/",
-    "fetched_at": "2026-11-23T18:41:54Z",
+    "fetched_at": "2026-12-07T20:07:34Z",
     "method": "scrape",
-    "evidence_hash": "sha256:06a8e0862e1902323b26956cb2416b4eab83403404cc5e73aa56f7ab6ca996c3",
+    "evidence_hash": "sha256:880b3646d912143c957b1187f4539c9bd8c0053ddfcd6685e962bb6e4963808a",
     "confidence": "high"
   },
   "provider_verified": false

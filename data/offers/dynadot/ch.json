@@ -7,9 +7,9 @@
   "price": {
     "unit": "year",
     "setup": 0,
-    "year1": 823,
-    "year1_regular": 823,
-    "renewal": 823,
+    "year1": 797,
+    "year1_regular": 797,
+    "renewal": 797,
     "transfer_in": 0,
     "transfer_includes_term": false,
     "transfer_out": null,
@@ -18,8 +18,9 @@
   "promo": null,
   "evidence": {
     "source_url": "https://www.dynadot.com/domain/prices",
-    "fetched_at": "2026-11-15T09:06:21Z",
+    "fetched_at": "2026-12-11T05:10:00Z",
     "method": "manual",
+    "quote": "| .ch | $7.97 | $7.97 | $0.00 ⓘ | No | 5 | 0 | $13.29 | Yes | - | Swiss Websites |",
     "confidence": "medium"
   },
   "provider_verified": false

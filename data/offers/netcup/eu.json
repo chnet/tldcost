@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-eu",
-    "fetched_at": "2026-11-23T18:41:04Z",
+    "fetched_at": "2026-12-07T20:06:45Z",
     "method": "scrape",
-    "evidence_hash": "sha256:e8f9499f9e1d161f4bd2c65150dee1509ca61527906b3221b6a17bbcbf7b6e04",
+    "evidence_hash": "sha256:39fa81ce298564af5d1022acb4002920dd3c1df02687ca0d717596bdaa0080ae",
     "confidence": "high"
   },
   "provider_verified": false

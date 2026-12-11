@@ -4,7 +4,14 @@
   "tld": "org",
   "currency": "EUR",
   "vat_included": true,
-  "price": { "unit": "year", "setup": 0, "year1": 1490, "year1_regular": 1490, "renewal": 1490 },
+  "price": {
+    "unit": "year",
+    "setup": 0,
+    "year1": 1490,
+    "year1_regular": 1490,
+    "renewal": 1490,
+    "transfer_in": null
+  },
   "promo": null,
   "features": {
     "ssl_free": null,
@@ -21,9 +28,9 @@
   },
   "evidence": {
     "source_url": "https://all-inkl.com/domains/preise",
-    "fetched_at": "2026-11-23T18:40:42Z",
+    "fetched_at": "2026-12-07T20:06:22Z",
     "method": "scrape",
-    "evidence_hash": "sha256:6d790890184f50b40d67e62f03d8d11a71b0a564623a2802e66a11f161b933fd",
+    "evidence_hash": "sha256:dd08f3803c26fbe42096da102ffaa05bb7fe3201a39f4ca7f69f720dde3154e7",
     "confidence": "medium"
   },
   "provider_verified": false

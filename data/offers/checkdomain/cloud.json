@@ -4,7 +4,14 @@
   "tld": "cloud",
   "currency": "EUR",
   "vat_included": true,
-  "price": { "unit": "month", "setup": 0, "year1": 49, "year1_regular": 399, "renewal": 399 },
+  "price": {
+    "unit": "month",
+    "setup": 0,
+    "year1": 49,
+    "year1_regular": 399,
+    "renewal": 399,
+    "transfer_in": null
+  },
   "promo": {
     "conditions": "Die .cloud-Domain kostet im ersten Jahr nur 0,49EUR/Monat, danach 3,99EUR/Monat. Das Angebot ist limitiert auf 1 Domain pro Kunde.",
     "valid_until": null
@@ -25,9 +32,9 @@
   "evidence": {
     "source_url": "https://www.checkdomain.de/cloud-domain/",
     "source_endpoint": "https://www.checkdomain.de/domains/",
-    "fetched_at": "2026-11-23T18:40:51Z",
+    "fetched_at": "2026-12-07T20:06:31Z",
     "method": "scrape",
-    "evidence_hash": "sha256:c9c0b671207b51e79866bc20d530045642d272a5a749d10154ce3f04df2691ff",
+    "evidence_hash": "sha256:6075cb7439ce712f3784fd71b1daec8546e3873b3f16d109a0945e11a0b83d87",
     "confidence": "high"
   },
   "provider_verified": false

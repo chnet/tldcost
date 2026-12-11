@@ -10,7 +10,8 @@
     "year1": 539,
     "year1_regular": 849,
     "renewal": 849,
-    "icann_fee_included": null
+    "icann_fee_included": null,
+    "transfer_in": null
   },
   "promo": {
     "conditions": "Preis für die Registrierung pro Monat für die ersten 12 Monate wie angegeben. Ab dem 13. Monat fällt der dann reguläre Domainpreis an. Abrechnungszeitraum 12 Monate. Das Angebot gilt nur einmal pro Kunde und für Neuregistrierungen.",
@@ -18,9 +19,9 @@
   },
   "evidence": {
     "source_url": "https://www.df.eu/de/domains/",
-    "fetched_at": "2026-11-23T18:40:55Z",
+    "fetched_at": "2026-12-07T20:06:35Z",
     "method": "scrape",
-    "evidence_hash": "sha256:c146026e47c9e0551e871c92f9f19aa383650db8ac4256c3d66119aa6155694b",
+    "evidence_hash": "sha256:0e42d4b84e6d8cff71344dae1cf9f0bfb10a5737c6fe900af182ed5fb5d5958d",
     "confidence": "high"
   },
   "provider_verified": false

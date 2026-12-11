@@ -16,6 +16,20 @@
         "url": "https://www.ionos.de/domains/domain-preistabelle",
         "fetched_at": "2026-11-15T04:25:12Z"
       }
+    },
+    {
+      "date": "2026-12-07",
+      "currency": "EUR",
+      "vat_included": true,
+      "unit": "month",
+      "setup": 0,
+      "year1": 500,
+      "renewal": 925,
+      "transfer_in": null,
+      "source": {
+        "url": "https://www.ionos.de/domains/domain-preistabelle",
+        "fetched_at": "2026-12-07T20:06:39Z"
+      }
     }
   ]
 }

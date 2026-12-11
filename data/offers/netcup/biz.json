@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-biz",
-    "fetched_at": "2026-11-23T18:41:18Z",
+    "fetched_at": "2026-12-07T20:06:59Z",
     "method": "scrape",
-    "evidence_hash": "sha256:10a628c7bc030f92b6f39443daa95558381fe4eae50e81ac57f6ad090cbee7d6",
+    "evidence_hash": "sha256:44909cf11aac26637e0f9e4a7b89bdf71a8ebb978b2978e3bca7361fec6611c4",
     "confidence": "high"
   },
   "provider_verified": false

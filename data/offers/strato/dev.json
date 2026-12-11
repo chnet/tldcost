@@ -49,9 +49,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/dev-domain/",
-    "fetched_at": "2026-11-23T18:41:41Z",
+    "fetched_at": "2026-12-07T20:07:21Z",
     "method": "scrape",
-    "evidence_hash": "sha256:8c8c9ab81339324961930d98176f339bd6bf2fd5340cf986995a884ce38a1b04",
+    "evidence_hash": "sha256:294f43e6af67ab41d507a371d9b919b98eca08fb81afd762ef5de8c458771808",
     "confidence": "high"
   },
   "provider_verified": false

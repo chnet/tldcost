@@ -2,7 +2,7 @@
 // their own offers (test-fixtures.mjs) and need the build: run "npm run validate" before "npm test".
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -989,6 +989,83 @@ describe('public text fields: no control, format or invisible characters (by Uni
       // the same two halves in the right order are one character (U+1F600), which is allowed
       const pair = await run(make('a\ud83d\ude00b'));
       assert.equal(pair.ok, true, `${field}: ${JSON.stringify(pair.errors)}`);
+    }
+  });
+});
+
+describe('manual-offer: a corrupt stored offer fails closed, never "new TLD", never overwritten', () => {
+  const cli = fileURLToPath(new URL('./manual-offer.mjs', import.meta.url));
+  const CORRUPT = '{"provider": "host-europe", "tld": "de", "price": ';
+
+  it('buildManualOffer throws (internal error) instead of warning "no stored offer"', async () => {
+    const own = await makeData({ providers: ['host-europe'], offers: [manualOffer()] });
+    try {
+      writeFileSync(join(own.dataDir, 'offers', 'host-europe', 'de.json'), CORRUPT);
+      await assert.rejects(
+        buildManualOffer(base(), { now: NOW, dataDir: own.dataDir }),
+        (err) => err.message === 'stored offer offers/host-europe/de.json is not valid JSON',
+      );
+    } finally {
+      own.cleanup();
+    }
+  });
+
+  it('--write with --human-checked: exit 4, the corrupt file stays byte for byte, no history', async () => {
+    const own = await makeData({ providers: ['host-europe'], offers: [manualOffer()] });
+    const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-cli-'));
+    try {
+      const file = join(own.dataDir, 'offers', 'host-europe', 'de.json');
+      const history = join(own.dataDir, 'history', 'host-europe', 'de.json');
+      writeFileSync(file, CORRUPT);
+      const historyBefore = existsSync(history) ? readFileSync(history) : null;
+      const reading = join(dir, 'reading.json');
+      writeFileSync(reading, JSON.stringify(base()));
+      const r = spawnSync(
+        process.execPath,
+        [cli, reading, '--data-dir', own.dataDir, '--write', '--human-checked'],
+        { encoding: 'utf8' },
+      );
+      assert.equal(r.status, 4, r.stderr);
+      assert.equal(
+        r.stderr,
+        'internal error: stored offer offers/host-europe/de.json is not valid JSON\n',
+      );
+      assert.equal(r.stdout, '');
+      assert.equal(readFileSync(file, 'utf8'), CORRUPT);
+      assert.deepEqual(existsSync(history) ? readFileSync(history) : null, historyBefore);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      own.cleanup();
+    }
+  });
+
+  it('only a missing stored file is a new TLD (warning, no error)', async () => {
+    const own = await makeData({ providers: ['host-europe'], offers: [] });
+    try {
+      const r = await buildManualOffer(base(), { now: NOW, dataDir: own.dataDir });
+      assert.ok(
+        r.ok === false || r.warnings.some((w) => w.startsWith('no stored offer host-europe/de')),
+        JSON.stringify(r),
+      );
+      if (r.ok) assert.equal(r.existing, undefined);
+    } finally {
+      own.cleanup();
+    }
+  });
+
+  it('a --data-dir that is not a directory is refused (exit 2), like the other scripts', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-cli-'));
+    try {
+      const reading = join(dir, 'reading.json');
+      writeFileSync(reading, JSON.stringify(base()));
+      const missingDir = join(dir, 'no-such-data');
+      const r = spawnSync(process.execPath, [cli, reading, '--data-dir', missingDir], {
+        encoding: 'utf8',
+      });
+      assert.equal(r.status, 2, r.stderr);
+      assert.equal(r.stderr, `data-dir refused: ${missingDir}: not a directory\n`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

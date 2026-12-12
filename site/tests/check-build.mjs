@@ -10,6 +10,10 @@
 //     noindex), and robots.txt points to it; /api/v1/index.html exists (archive issue 59);
 //   - every provider country has its flag (/flags/<cc>.svg, flag-icons copied into public/flags/)
 //     and the flag licence is served;
+//   - third-party-licenses.txt is served and lists at least one package, each with an allowed
+//     licence, its licence text and a copyright holder line (integrations/third-party-licenses.mjs
+//     writes it from the bundle); independent of that step and of the integration order, it lists
+//     the package of every _astro/inline.* file and of every embedded marker (Babel helpers);
 //   - no page needs an inline script or style (tests/check-csp.mjs; the CSP allows 'self' only);
 //   - the English version (Archiv-Issue 33): page pairs, hreflang, canonical, html lang, no German UI text on
 //     English pages (tests/check-i18n.mjs);

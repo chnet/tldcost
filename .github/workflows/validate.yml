@@ -37,7 +37,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - run: npm ci --no-audit --no-fund
+      # --ignore-scripts: no install script of a dependency runs. None is needed: esbuild's
+      # postinstall only swaps its JS launcher for the native binary, and the launcher works.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
 
       # PRs from branches of this repo: every commit has a CHnet author AND committer. Fork PRs
       # (public contributions) skip it; schema and tests still run. Their merge is checked below.

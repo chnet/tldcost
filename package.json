@@ -32,19 +32,19 @@
     "prepare": "husky || true"
   },
   "devDependencies": {
-    "@aws-sdk/client-secrets-manager": "^3.1167.0",
-    "@aws-sdk/client-sts": "^3.1167.0",
+    "@aws-sdk/client-secrets-manager": "^3.1169.0",
+    "@aws-sdk/client-sts": "^3.1169.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "^5.1.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "eslint": "^10.14.0",
+    "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "husky": "^9.1.7",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.2",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.0"
   }
 }

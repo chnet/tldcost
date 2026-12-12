@@ -4,12 +4,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { REPO_ROOT } from './lib.mjs';
+import { REPO_ROOT, Refusal } from './lib.mjs';
 import { CSV_HEADER, compareCsv, parseCsv, prText } from './inwx-csv.mjs';
 import { buildManualOffer, validateOffer } from './manual-offer.mjs';
 import { assertBuilt, inwxOffer, makeData } from './test-fixtures.mjs';
@@ -20,6 +28,13 @@ const CSV_FILE = join(REPO_ROOT, 'scraper', 'test', 'fixtures', 'inwx', 'priceli
 const CSV = readFileSync(CSV_FILE);
 const NOW = new Date('2026-11-28T09:00:00Z');
 const SAVED = '2026-11-28T08:00:00Z';
+// EUR and net like the CSV, but without its price object: the comparison breaks (an internal error)
+const BROKEN_OFFER = JSON.stringify({
+  provider: 'inwx',
+  tld: 'de',
+  currency: 'EUR',
+  vat_included: false,
+});
 
 let fixture;
 before(async () => {
@@ -95,16 +110,17 @@ describe('parseCsv', () => {
     assert.equal(parseCsv(text).get('de').renewal, '3.91');
   });
 
-  it('fails closed on a changed header, a short row or a duplicate TLD', () => {
+  it('fails closed on a changed header, a short row or a duplicate TLD (a Refusal: exit 2)', () => {
     const text = CSV.toString('utf8');
+    const refused = (re) => (err) => err instanceof Refusal && re.test(err.message);
     assert.throws(
       () => parseCsv(text.replace('"Verlängerung";', '"Renewal";')),
-      /unexpected CSV header/,
+      refused(/unexpected CSV header/),
     );
-    assert.throws(() => parseCsv(''), /unexpected CSV header/);
-    assert.throws(() => parseCsv(`${text}"tk";"1.00"\n`), /short CSV row/);
+    assert.throws(() => parseCsv(''), refused(/unexpected CSV header/));
+    assert.throws(() => parseCsv(`${text}"tk";"1.00"\n`), refused(/short CSV row/));
     const de = text.split('\n').find((l) => l.startsWith('"de"'));
-    assert.throws(() => parseCsv(`${text}${de}\n`), /duplicate CSV row de/);
+    assert.throws(() => parseCsv(`${text}${de}\n`), refused(/duplicate CSV row de/));
     assert.equal(CSV_HEADER.length, 7);
   });
 });
@@ -209,15 +225,88 @@ describe('compareCsv', () => {
       dataDir: fixture.dataDir,
     });
     assert.deepEqual(byTld(r).de, { tld: 'de', status: 'failed', reason: 'not a price: "3,91"' });
+    const refused = (re) => (err) => err instanceof Refusal && re.test(err.message);
     await assert.rejects(
       compare(['de'], { fetchedAt: '2026-11-28 08:00' }),
-      /fetched-at must be UTC/,
+      refused(/fetched-at must be UTC/),
     );
-    await assert.rejects(compare(['de'], { fetchedAt: '2026-11-29T08:00:00Z' }), /in the future/);
+    await assert.rejects(
+      compare(['de'], { fetchedAt: undefined }),
+      refused(/fetched-at must be UTC/),
+    );
+    await assert.rejects(
+      compare(['de'], { fetchedAt: '2026-11-29T08:00:00Z' }),
+      refused(/in the future/),
+    );
     await assert.rejects(
       compareCsv(Buffer.from('<html>login</html>'), { tlds: ['de'], fetchedAt: SAVED, now: NOW }),
-      /unexpected CSV header/,
+      refused(/unexpected CSV header/),
     );
+  });
+
+  it('a corrupt stored offer fails closed; only a missing file is "no stored offer"', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-stored-'));
+    try {
+      const dataDir = join(tmp, 'data');
+      const offers = join(dataDir, 'offers', 'inwx');
+      mkdirSync(offers, { recursive: true });
+      const internal = (message) => (err) => !(err instanceof Refusal) && err.message === message;
+      // no file at all: still a status, no error
+      const none = await compare(['de'], { dataDir });
+      assert.deepEqual(none.tlds, [
+        { tld: 'de', status: 'not-comparable', reason: 'no stored offer' },
+      ]);
+      for (const [text, why] of [
+        ['{"secret-offer-data": ', 'is not valid JSON'],
+        ['', 'is not valid JSON'],
+        ['[]', 'is not a JSON object'],
+        ['null', 'is not a JSON object'],
+        ['"x"', 'is not a JSON object'],
+      ]) {
+        writeFileSync(join(offers, 'de.json'), text);
+        await assert.rejects(
+          compare(['de'], { dataDir }),
+          internal(`stored offer offers/inwx/de.json ${why}`),
+          JSON.stringify(text),
+        );
+      }
+      rmSync(join(offers, 'de.json'));
+      mkdirSync(join(offers, 'de.json'));
+      await assert.rejects(
+        compare(['de'], { dataDir }),
+        internal('stored offer offers/inwx/de.json cannot be read (EISDIR)'),
+      );
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('a missing build or a broken stored offer is no Refusal (exit 4, not 2)', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-internal-'));
+    try {
+      const internal = (re) => (err) => !(err instanceof Refusal) && re.test(err.message);
+      await assert.rejects(
+        compare(['de'], { root: tmp, dataDir: join(tmp, 'data') }),
+        internal(/^scraper\/dist\/run\.js not found/),
+      );
+      mkdirSync(join(tmp, 'data', 'offers', 'inwx'), { recursive: true });
+      writeFileSync(join(tmp, 'data', 'offers', 'inwx', 'de.json'), BROKEN_OFFER);
+      await assert.rejects(
+        compare(['de'], { dataDir: join(tmp, 'data') }),
+        internal(/^Cannot read properties of undefined \(reading 'unit'\)$/),
+      );
+      // the same with "price": null (w2 N1)
+      writeFileSync(
+        join(tmp, 'data', 'offers', 'inwx', 'de.json'),
+        JSON.stringify({ ...JSON.parse(BROKEN_OFFER), price: null }),
+      );
+      await assert.rejects(
+        compare(['de'], { dataDir: join(tmp, 'data') }),
+        internal(/^Cannot read properties of null \(reading 'unit'\)$/),
+      );
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('writes nothing', async () => {
@@ -375,6 +464,58 @@ describe('inwx-csv CLI', () => {
       const r = run(['--csv', file, '--fetched-at', SAVED_PAST, '--tlds', 'de']);
       assert.equal(r.status, 2);
       assert.match(r.stderr, /CSV refused: unexpected CSV header/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exit 4 for a corrupt stored offer, one line, no contents (it read as "no stored offer" before)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-'));
+    try {
+      mkdirSync(join(dir, 'offers', 'inwx'), { recursive: true });
+      mkdirSync(join(dir, 'providers'));
+      writeFileSync(
+        join(dir, 'providers', 'inwx.json'),
+        readFileSync(join(REPO_ROOT, 'data', 'providers', 'inwx.json')),
+      );
+      writeFileSync(join(dir, 'offers', 'inwx', 'de.json'), '{"secret-offer-data": ');
+      const r = spawnSync(
+        process.execPath,
+        [cli, '--data-dir', dir, '--csv', CSV_FILE, '--fetched-at', SAVED_PAST, '--tlds', 'de'],
+        { encoding: 'utf8' },
+      );
+      assert.equal(r.status, 4, r.stderr);
+      assert.equal(
+        r.stderr,
+        'internal error: stored offer offers/inwx/de.json is not valid JSON\n',
+      );
+      assert.equal(r.stdout, '');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exit 4 for a broken stored offer, one line and no stack (exit 2 before the narrowing)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tldcost-price-inwx-'));
+    try {
+      mkdirSync(join(dir, 'offers', 'inwx'), { recursive: true });
+      mkdirSync(join(dir, 'providers'));
+      writeFileSync(
+        join(dir, 'providers', 'inwx.json'),
+        readFileSync(join(REPO_ROOT, 'data', 'providers', 'inwx.json')),
+      );
+      writeFileSync(join(dir, 'offers', 'inwx', 'de.json'), BROKEN_OFFER);
+      const r = spawnSync(
+        process.execPath,
+        [cli, '--data-dir', dir, '--csv', CSV_FILE, '--fetched-at', SAVED_PAST, '--tlds', 'de'],
+        { encoding: 'utf8' },
+      );
+      assert.equal(r.status, 4, r.stderr);
+      assert.equal(
+        r.stderr,
+        "internal error: Cannot read properties of undefined (reading 'unit')\n",
+      );
+      assert.equal(r.stdout, '');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

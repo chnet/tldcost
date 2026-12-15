@@ -49,7 +49,7 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/com-domain/",
-    "fetched_at": "2026-12-07T20:07:16Z",
+    "fetched_at": "2026-12-15T02:32:28Z",
     "method": "scrape",
     "evidence_hash": "sha256:396d591082c441f85363b341e9b584d5911133a26828b121676b6dbbff049ebb",
     "confidence": "high"

@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-shop",
-    "fetched_at": "2026-12-07T20:06:49Z",
+    "fetched_at": "2026-12-15T02:32:01Z",
     "method": "scrape",
-    "evidence_hash": "sha256:666b11580e1dda3517d7e4e34de66ab28d284294b6c1a458b88ef69bef559703",
+    "evidence_hash": "sha256:0e241dd24bdb4680bded66cee3044f5ac0b87bc933698108d6edd876e4fac61e",
     "confidence": "high"
   },
   "provider_verified": false

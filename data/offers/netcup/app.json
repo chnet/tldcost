@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-app",
-    "fetched_at": "2026-12-07T20:06:48Z",
+    "fetched_at": "2026-12-15T02:32:00Z",
     "method": "scrape",
-    "evidence_hash": "sha256:cc3abe66341a7f22c08284e06b6365d62ffa939a28971774108799ef13b65b17",
+    "evidence_hash": "sha256:a2d782e32503ec4918bc386c038c60da6fefd9974f671eaef399f87c9cba2e1f",
     "confidence": "high"
   },
   "provider_verified": false

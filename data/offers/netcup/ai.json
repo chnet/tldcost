@@ -33,9 +33,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/domain-.ai",
-    "fetched_at": "2026-12-07T20:06:58Z",
+    "fetched_at": "2026-12-15T02:32:10Z",
     "method": "scrape",
-    "evidence_hash": "sha256:9f79dfca36d4197f40a91c12c2ee093fcdd468e84e6d38c833eee64d7d6ade0b",
+    "evidence_hash": "sha256:8265534c399877b5b1243e2deab84e008c7831a7934c79018293a14feb573e0c",
     "confidence": "high"
   },
   "provider_verified": false

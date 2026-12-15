@@ -23,9 +23,9 @@
   },
   "evidence": {
     "source_url": "https://www.one.com/de/domains/preise",
-    "fetched_at": "2026-12-07T20:07:01Z",
+    "fetched_at": "2026-12-15T02:32:14Z",
     "method": "scrape",
-    "evidence_hash": "sha256:55cbf6da34f6be40d3ab57d02deb9656b96bde9a947f8d5c73b61cbb94757940",
+    "evidence_hash": "sha256:a635f2d48b13c898c69bcef47eab99ce99cbf65f33f1bcb8d05cabfbe5178925",
     "confidence": "high"
   },
   "provider_verified": false

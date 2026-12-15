@@ -39,9 +39,9 @@
   "evidence": {
     "source_url": "https://porkbun.com/products/domains",
     "source_endpoint": "https://api.porkbun.com/api/json/v3/pricing/get",
-    "fetched_at": "2026-12-07T20:07:12Z",
+    "fetched_at": "2026-12-15T02:32:24Z",
     "method": "api",
-    "evidence_hash": "sha256:57cfb2923c8adf3ecbb56a405a7cb43e5fda7703677337cc13b62915c43c7f64",
+    "evidence_hash": "sha256:8adb1270cc5ac882320a6c6402981ecc7377b31c6841b090a49416d69a22d9d6",
     "confidence": "medium"
   },
   "provider_verified": false

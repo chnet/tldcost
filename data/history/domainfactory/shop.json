@@ -35,6 +35,17 @@
       "renewal": 449,
       "transfer_in": null,
       "source": { "url": "https://www.df.eu/de/domains/", "fetched_at": "2026-12-07T20:06:35Z" }
+    },
+    {
+      "date": "2026-12-15",
+      "currency": "EUR",
+      "vat_included": true,
+      "unit": "month",
+      "setup": 0,
+      "year1": 9,
+      "renewal": 449,
+      "transfer_in": null,
+      "source": { "url": "https://www.df.eu/de/domains/", "fetched_at": "2026-12-15T02:31:47Z" }
     }
   ]
 }

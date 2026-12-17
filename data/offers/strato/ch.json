@@ -42,7 +42,7 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/ch-domain/",
-    "fetched_at": "2026-12-07T20:07:26Z",
+    "fetched_at": "2026-12-15T02:32:38Z",
     "method": "scrape",
     "evidence_hash": "sha256:8f50abeaef011452447c8dd1b104a606e05fd6a631d856e99059f813a9ad4b1a",
     "confidence": "high"

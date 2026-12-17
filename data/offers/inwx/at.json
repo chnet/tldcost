@@ -32,9 +32,9 @@
   "evidence": {
     "source_url": "https://www.inwx.de/de/domain/pricelist",
     "source_endpoint": "https://www.inwx.de/api/v1/domain/all-prices",
-    "fetched_at": "2026-12-07T20:06:37Z",
+    "fetched_at": "2026-12-15T02:31:49Z",
     "method": "api",
-    "evidence_hash": "sha256:99b330e0396590b3d61ae9a8c38773272bafae7f137dff1e6c55b50a6ca9ae39",
+    "evidence_hash": "sha256:133cc3cf4fb7d4fe6309b9296fe04ba9b84b2be670a886e53431cbe3031d9a6b",
     "confidence": "high"
   },
   "provider_verified": false

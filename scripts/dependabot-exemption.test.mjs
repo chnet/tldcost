@@ -1,5 +1,5 @@
 // dependabot-exemption.test.mjs — the narrow Dependabot exception of check-commit-identity.mjs
-// (owner decisions 2026-11-15 and 2026-11-19): passes only for Dependabot's own GitHub-signed
+// (owner decisions 2026-11-15, 2026-11-19 and 2026-12-16): passes only for Dependabot's own GitHub-signed
 // commits on its branch that only bump existing dependency versions (root, workspaces, the standalone
 // tools/lhci lock, lock-only resolution updates within the declared ranges) or action pin shas; every refusal case fails. Real git
 // in throw-away repos, the GitHub API is a loopback stub (TLDCOST_GITHUB_API), no network.
@@ -25,6 +25,7 @@ import {
   STANDALONE_LOCK_DIRS,
   diffHunks,
   lockDir,
+  lockMirrorFinding,
   lockOnlyFinding,
   manifestMatcher,
   packageJsonFinding,
@@ -58,7 +59,13 @@ const LOCK = {
   name: 'x',
   lockfileVersion: 3,
   packages: {
-    '': { name: 'x', workspaces: ['packages/*', 'site'], dependencies: { 'left-pad': '^1.0.0' } },
+    // the root entry mirrors ROOT's dependency sections, as npm writes it (lockMirrorFinding)
+    '': {
+      name: 'x',
+      workspaces: ['packages/*', 'site'],
+      dependencies: { 'left-pad': '^1.0.0' },
+      devDependencies: { vitest: '^3.0.0' },
+    },
     // an old entry: unchanged entries are not judged again (sha1 is fine while untouched)
     'node_modules/old': {
       version: '0.1.0',
@@ -258,17 +265,31 @@ const astro = (v) => ({ 'site/package.json': json({ ...SITE, dependencies: { ast
 
 test('positive: version bumps (root, workspace, override, lock) and pin sha updates pass', async () => {
   const r = repo();
+  const rootBump = {
+    ...bumpedLeftPad,
+    '': { ...LOCK.packages[''], dependencies: { 'left-pad': '^1.3.0' } },
+  };
   r.commit({
     'package.json': rootWith({ dependencies: { 'left-pad': '^1.3.0' } }),
+    'package-lock.json': lockWith(rootBump),
+  });
+  // a workspace bump with its lock entry (the lock keeps the root bump above)
+  r.commit({
+    ...astro('5.1.2'),
     'package-lock.json': lockWith({
-      ...bumpedLeftPad,
-      '': { ...LOCK.packages[''], dependencies: { 'left-pad': '^1.3.0' } },
+      ...rootBump,
+      site: { name: 'site', dependencies: { astro: '5.1.2' } },
     }),
   });
-  r.commit(astro('5.1.2'));
+  // package.json only: the root entry of the unchanged lock still mirrors the root package.json
+  // (overrides are not compared); packages/core has no lock entry in this fixture, so its bump is
+  // not compared at all (the check walks lock entries only; npm ci refuses such a lock)
   r.commit({
     'packages/core/package.json': json({ name: 'core', dependencies: { zod: '^3.1.0' } }),
-    'package.json': rootWith({ overrides: { glob: { minimatch: '9.0.5' } } }),
+    'package.json': rootWith({
+      dependencies: { 'left-pad': '^1.3.0' },
+      overrides: { glob: { minimatch: '9.0.5' } },
+    }),
   });
   r.commit({
     '.github/workflows/ci.yml': WORKFLOW.replace(
@@ -1375,6 +1396,174 @@ test('refused: lockfiles outside the list, added or deleted lockfiles', async ()
     /only modified files allowed \(status D\)/,
   );
   await refused({ 'package-lock.json': null }, /only modified files allowed \(status D\)/);
+});
+
+// root and workspace lock entries equal their package.json (owner decision 2026-12-16); the infra
+// manifest declares aws-cdk-lib with a ^ range, as Dependabot writes it into the lock
+const INFRA = { name: 'infra', dependencies: { 'aws-cdk-lib': '^2.278.0', constructs: '10.8.1' } };
+const INFRA_WS = ['packages/*', 'site', 'infra'];
+const MIRROR = 'package-lock.json root/workspace entries differ from their package.json: ';
+/** The base root lock plus an infra workspace entry with these dependencies (and more entries). */
+const mirrorLock = (infraDeps, more = {}) =>
+  json({
+    ...LOCK,
+    packages: { ...LOCK.packages, infra: { name: 'infra', dependencies: infraDeps }, ...more },
+  });
+/** manifestOf over a path -> text map; '' when missing, as show() in changeFindings returns. */
+const manifests = (files) => (p) => (Object.hasOwn(files, p) ? files[p] : '');
+const MANIFESTS = {
+  'package.json': json(ROOT),
+  'site/package.json': json(SITE),
+  'infra/package.json': json(INFRA),
+};
+const infraWith = (v) => ({
+  'infra/package.json': json({
+    ...INFRA,
+    dependencies: { ...INFRA.dependencies, 'aws-cdk-lib': v },
+  }),
+});
+
+test('lock mirror: root and workspace entries must equal their package.json, per key', () => {
+  const find = (lock, files = {}) =>
+    lockMirrorFinding(lock, manifests({ ...MANIFESTS, ...files }), INFRA_WS);
+  // ^ in the lock, an exact pin in the manifest: refused, naming entry, section and dependency
+  assert.equal(
+    find(mirrorLock({ 'aws-cdk-lib': '^2.278.0', constructs: '10.8.1' }), infraWith('2.278.0')),
+    `${MIRROR}infra dependencies aws-cdk-lib`,
+  );
+  // ^ on both sides passes (aws-cdk-lib in infra); equal exact pins pass too
+  assert.equal(find(mirrorLock(INFRA.dependencies)), '');
+  assert.equal(
+    find(mirrorLock({ 'aws-cdk-lib': '2.278.0', constructs: '10.8.1' }), infraWith('2.278.0')),
+    '',
+  );
+  // the root entry with ^ and ~ on both sides passes: the check compares, it bans no range
+  const devDependencies = { typescript: '~6.0.3', vitest: '^3.0.0' };
+  assert.equal(
+    find(mirrorLock(INFRA.dependencies, { '': { ...LOCK.packages[''], devDependencies } }), {
+      'package.json': json({ ...ROOT, devDependencies }),
+    }),
+    '',
+  );
+  // a standalone lock: its "" entry against its own package.json, no workspaces
+  const lhci = manifests({ 'package.json': json(LHCI) });
+  assert.equal(lockMirrorFinding(json(LHCI_LOCK), lhci), '');
+  assert.equal(
+    lockMirrorFinding(
+      lhciLockWith({ '': { name: 'lhci', devDependencies: { '@lhci/cli': '^0.16.1' } } }),
+      lhci,
+    ),
+    `${MIRROR}(root) devDependencies @lhci/cli`,
+  );
+  // a missing or invalid workspace package.json fails closed
+  for (const text of ['', '{', '[]', 'null']) {
+    assert.equal(
+      find(mirrorLock(INFRA.dependencies), { 'infra/package.json': text }),
+      `${MIRROR}infra package.json missing or invalid`,
+      JSON.stringify(text),
+    );
+  }
+  // also fail closed: an entry that is no workspace (a link outside node_modules/ too), a section
+  // or a value of another type, a dependency on one side only
+  assert.equal(
+    find(mirrorLock(INFRA.dependencies, { docs: { name: 'docs' } })),
+    `${MIRROR}docs is not a workspace`,
+  );
+  assert.equal(
+    find(mirrorLock(INFRA.dependencies, { docs: { resolved: 'docs', link: true } })),
+    `${MIRROR}docs is not a workspace`,
+  );
+  assert.equal(
+    find(mirrorLock(INFRA.dependencies, { site: 'site' })),
+    `${MIRROR}site is not an object`,
+  );
+  assert.equal(find(mirrorLock(['x'])), `${MIRROR}infra dependencies is not an object`);
+  assert.equal(
+    find(mirrorLock({ 'aws-cdk-lib': 2278, constructs: '10.8.1' })),
+    `${MIRROR}infra dependencies aws-cdk-lib`,
+  );
+  assert.equal(
+    find(mirrorLock({ 'aws-cdk-lib': '^2.278.0' })),
+    `${MIRROR}infra dependencies constructs`,
+  );
+  assert.match(lockMirrorFinding('not json', lhci), /not valid JSON/);
+  // equal specs in another key order pass (per key, not sameJson)
+  assert.equal(find(mirrorLock({ constructs: '10.8.1', 'aws-cdk-lib': '^2.278.0' })), '');
+  // two drifts give one reason that names both, in lock key order (site before infra here)
+  assert.equal(
+    find(
+      mirrorLock(
+        { 'aws-cdk-lib': '^2.278.0', constructs: '10.8.1' },
+        { site: { name: 'site', dependencies: { astro: '^5.0.0' } } },
+      ),
+      infraWith('2.278.0'),
+    ),
+    `${MIRROR}site dependencies astro; infra dependencies aws-cdk-lib`,
+  );
+});
+
+test('lock mirror: Dependabot bumps with equal specs in package.json and lock pass (^ on both sides)', async () => {
+  // the manifest and the lock entry carry the same ^ range, before and after the bump
+  const r = repo();
+  const site = (v) => ({
+    'site/package.json': json({ ...SITE, dependencies: { astro: v } }),
+    'package-lock.json': lockWith({ site: { name: 'site', dependencies: { astro: v } } }),
+  });
+  r.commit(site('^5.0.0'));
+  r.commit(site('^5.1.2'));
+  const res = await check(r);
+  assert.equal(res.code, 0, res.out);
+  assert.match(res.out, /Dependabot exception: 2 commit\(s\)/);
+  assert.ok(!res.out.includes(TOKEN));
+});
+
+test('refused: a lock entry that differs from its package.json, with or without a lock change', async () => {
+  // an exact pin in the manifest, ^ in the lock entry (the drift this check exists for)
+  await refused(
+    {
+      'site/package.json': json({ ...SITE, dependencies: { astro: '5.1.2' } }),
+      'package-lock.json': lockWith({ site: { name: 'site', dependencies: { astro: '^5.1.2' } } }),
+    },
+    new RegExp(`${MIRROR}site dependencies astro`),
+  );
+  // the same in the standalone tools/lhci lock
+  await refused(
+    {
+      'tools/lhci/package.json': json({ ...LHCI, devDependencies: { '@lhci/cli': '0.16.2' } }),
+      'tools/lhci/package-lock.json': lhciLockWith({
+        ...LHCI_BUMP,
+        '': { name: 'lhci', devDependencies: { '@lhci/cli': '^0.16.2' } },
+        'node_modules/@lhci/cli': reg('@lhci/cli', '0.16.2', {
+          dependencies: { 'proxy-agent': '^8.0.3' },
+        }),
+      }),
+    },
+    new RegExp(`tools/lhci/${MIRROR}\\(root\\) devDependencies @lhci/cli`),
+  );
+  // a package.json change without its lock: the commit's unchanged lock is compared too, in both
+  // directions (a new exact version, or ^ that the locked version still satisfies)
+  for (const v of ['5.1.2', '^5.0.0']) {
+    await refused(astro(v), new RegExp(`${MIRROR}site dependencies astro`));
+  }
+  await refused(
+    { 'tools/lhci/package.json': json({ ...LHCI, devDependencies: { '@lhci/cli': '^0.16.1' } }) },
+    new RegExp(`tools/lhci/${MIRROR}\\(root\\) devDependencies @lhci/cli`),
+  );
+  // a lock-only commit on a tree that already drifts is refused: the check reads the commit's
+  // state, not its diff (the drift comes from a maintainer commit before the range)
+  const drift = repo();
+  drift.commit(astro('5.1.2'), OK, OK);
+  const r = { ...drift, base: drift.head() };
+  r.commit({ 'package-lock.json': lockWith(bumpedLeftPad) });
+  const res = await check(r);
+  assert.equal(res.code, 1, res.out);
+  assert.match(res.out, new RegExp(`${MIRROR}site dependencies astro`));
+  // an invalid lock is named once, though three checks find it
+  const bad = repo();
+  bad.commit({ 'package-lock.json': '{ not json\n' });
+  const badRes = await check(bad);
+  assert.equal(badRes.code, 1, badRes.out);
+  assert.equal(badRes.out.match(/package-lock.json is not valid JSON/g).length, 1, badRes.out);
 });
 
 test('helpers: pin lines, pairing, diff parsing, manifests, versions, lock, API base', () => {

@@ -32,7 +32,10 @@
 //        entries change only like package.json; other top-level fields unchanged. Without a
 //        package.json change in the same commit (lock-only resolution updates within the declared
 //        ranges, direct and transitive; owner decision 2026-11-19) the root entry, every workspace
-//        entry and every link entry must stay byte-identical;
+//        entry and every link entry must stay byte-identical; in the commit, the root and every
+//        workspace entry must also equal the dependencies, devDependencies and optionalDependencies
+//        of the package.json it mirrors (lockMirrorFinding; owner decision 2026-12-16), also when
+//        the commit changes a package.json but not its lock;
 //      - the package.json and package-lock.json of a directory in STANDALONE_LOCK_DIRS (outside the
 //        workspaces, owner decision 2026-11-19): exactly those two paths, with the same checks as
 //        the root files; a lock change without a change to that directory's package.json only
@@ -399,6 +402,77 @@ export function lockOnlyFinding(beforeText, afterText, workspaces = []) {
   return '';
 }
 
+/** The dependency sections a root or workspace lock entry mirrors from its package.json. */
+const MIRROR_SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'];
+
+/**
+ * The lockfile's root entry ("") and every workspace entry must equal the MIRROR_SECTIONS of the
+ * package.json they mirror, dependency by dependency (owner decision 2026-12-16): npm ci installs
+ * the locked versions, so an entry that says `^1.2.3` while its package.json says `1.2.3` (or the
+ * other way round) would go unnoticed. `manifestOf(path)` returns the text of a package.json in the
+ * commit, relative to the lock's directory ('' when it is missing). `workspaces`: the workspace
+ * patterns of the PARENT's root package.json (none for a standalone lock). Fail closed: an entry
+ * key that is neither "" nor a workspace directory, an entry that is not an object, a missing or
+ * invalid package.json, a section that is not an object, a value that is not a string, a key on
+ * one side only. Unlike the other findings it does not stop at the first mismatch: every one is
+ * collected, in a fixed order (lock key order, then MIRROR_SECTIONS, then dependency name), into
+ * one reason, or ''. overrides and peerDependencies are not compared: npm does not mirror them 1:1
+ * into the entries.
+ */
+export function lockMirrorFinding(lockText, manifestOf, workspaces = []) {
+  let lock;
+  try {
+    lock = JSON.parse(lockText);
+  } catch {
+    return 'package-lock.json is not valid JSON';
+  }
+  if (!isPlainObject(lock) || !isPlainObject(lock.packages)) {
+    return 'package-lock.json has no packages map';
+  }
+  const dirs = workspaces.map((w) => new RegExp(`^${workspaceDirSource(w)}$`));
+  const section = (o, s) => (Object.hasOwn(o, s) ? o[s] : {}); // a missing section counts as {}
+  const out = [];
+  for (const [key, entry] of Object.entries(lock.packages)) {
+    if (key.includes('node_modules/')) continue;
+    const label = key === '' ? '(root)' : key;
+    if (key !== '' && !dirs.some((re) => re.test(key))) {
+      out.push(`${label} is not a workspace`);
+      continue;
+    }
+    if (!isPlainObject(entry)) {
+      out.push(`${label} is not an object`);
+      continue;
+    }
+    let manifest;
+    try {
+      manifest = JSON.parse(manifestOf(key === '' ? 'package.json' : `${key}/package.json`));
+    } catch {
+      manifest = null;
+    }
+    if (!isPlainObject(manifest)) {
+      out.push(`${label} package.json missing or invalid`);
+      continue;
+    }
+    for (const s of MIRROR_SECTIONS) {
+      const [m, l] = [section(manifest, s), section(entry, s)];
+      if (!isPlainObject(m) || !isPlainObject(l)) {
+        out.push(`${label} ${s} is not an object`);
+        continue;
+      }
+      // per key, not sameJson: the same keys (a key on one side only is named) and === per value
+      for (const name of [...new Set([...Object.keys(m), ...Object.keys(l)])].sort()) {
+        const [a, b] = [own(m, name), own(l, name)];
+        if (typeof a !== 'string' || typeof b !== 'string' || a !== b) {
+          out.push(`${label} ${s} ${name}`);
+        }
+      }
+    }
+  }
+  return out.length === 0
+    ? ''
+    : `package-lock.json root/workspace entries differ from their package.json: ${out.join('; ')}`;
+}
+
 /** Hunks of a unified diff as {removed, added} line lists (content only, after each @@). */
 export function diffHunks(diff) {
   const hunks = [];
@@ -463,7 +537,11 @@ export function changeFindings(sha, run, bundles = null) {
       return { st, path: rest.join('\t') };
     });
   const out = [];
-  const reason = (r) => out.push(`${id}: dependabot exemption: ${r}`);
+  // each reason once: several checks can name the same cause (an invalid lock)
+  const reason = (r) => {
+    const line = `${id}: dependabot exemption: ${r}`;
+    if (!out.includes(line)) out.push(line);
+  };
   if (files.length === 0) reason('commit changes no file');
   const modified = new Set(files.filter((f) => f.st === 'M').map((f) => f.path));
   // the root lock pairs with any root or workspace package.json, a standalone lock with its own
@@ -490,6 +568,9 @@ export function changeFindings(sha, run, bundles = null) {
       }
       const r = packageLockFinding(before, after, ws, bundles);
       if (r) reason(prefix + r);
+      // the commit's root and workspace entries against the commit's package.json files
+      const m = lockMirrorFinding(after, (p) => show(sha, prefix + p), ws);
+      if (m) reason(prefix + m);
     } else if (WORKFLOW.test(path)) {
       const diff = run([
         'diff-tree',
@@ -509,6 +590,17 @@ export function changeFindings(sha, run, bundles = null) {
     } else {
       reason('a file outside the manifests and workflow pins');
     }
+  }
+  // a package.json change without its lock in the same commit: the commit's (unchanged) lock
+  // entries must still equal the commit's package.json files
+  const touched = new Set(files.map((f) => f.path));
+  for (const dir of ['', ...STANDALONE_LOCK_DIRS]) {
+    const prefix = dir ? `${dir}/` : '';
+    const manifestChanged = dir ? modified.has(`${prefix}package.json`) : rootManifestChanged;
+    if (!manifestChanged || touched.has(`${prefix}package-lock.json`)) continue;
+    const lock = show(sha, `${prefix}package-lock.json`);
+    const m = lockMirrorFinding(lock, (p) => show(sha, prefix + p), dir ? [] : workspaces);
+    if (m) reason(prefix + m);
   }
   return out;
 }

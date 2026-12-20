@@ -176,6 +176,14 @@ jobs:
             --scrape-exit "${SCRAPE_EXIT:-1}" --validate-exit "${VALIDATE_EXIT:-1}" \
             --changed-files "$RUNNER_TEMP/changed-files.txt" \
             --out "$RUNNER_TEMP/assessment.json"
+          # fail closed on a missing or malformed assessment: the outputs below would otherwise turn
+          # null into "null" / 0 and let Result pass
+          if ! jq -e 'type == "object" and (.gateFailed | type == "boolean")
+              and (.failures | type == "array") and (.alerts | type == "array")' \
+              "$RUNNER_TEMP/assessment.json" > /dev/null; then
+            echo "::error::assessment.json is missing or malformed (expected gateFailed boolean, failures and alerts arrays)."
+            exit 1
+          fi
           # alerts = not_updated + freshness (both counts only); the issue and Result steps read the sum,
           # Result also names both parts so the run's annotation shows which class turned it red
           {
@@ -278,6 +286,26 @@ jobs:
           NOT_UPDATED: ${{ steps.assess.outputs.not_updated }}
           FRESHNESS: ${{ steps.assess.outputs.freshness }}
         run: |
+          # fail closed on missing or malformed Assess outputs (no values in the message)
+          case "$GATE_FAILED" in
+            true | false) ;;
+            *)
+              echo "::error::Assess output gate_failed is not true or false."
+              exit 1
+              ;;
+          esac
+          for count in "$ALERTS" "$NOT_UPDATED" "$FRESHNESS"; do
+            case "$count" in
+              '' | *[!0-9]*)
+                echo "::error::Assess output alerts, not_updated or freshness is not a non-negative integer."
+                exit 1
+                ;;
+            esac
+          done
+          if [ "$((10#$NOT_UPDATED + 10#$FRESHNESS))" != "$((10#$ALERTS))" ]; then
+            echo "::error::Assess outputs do not add up: not_updated + freshness != alerts."
+            exit 1
+          fi
           if [ "$GATE_FAILED" = "true" ]; then
             echo "::error::Gate failed, nothing pushed. See the issue / run summary."
             exit 1

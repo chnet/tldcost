@@ -176,10 +176,14 @@ jobs:
             --scrape-exit "${SCRAPE_EXIT:-1}" --validate-exit "${VALIDATE_EXIT:-1}" \
             --changed-files "$RUNNER_TEMP/changed-files.txt" \
             --out "$RUNNER_TEMP/assessment.json"
+          # alerts = not_updated + freshness (both counts only); the issue and Result steps read the sum,
+          # Result also names both parts so the run's annotation shows which class turned it red
           {
             echo "gate_failed=$(jq -r .gateFailed "$RUNNER_TEMP/assessment.json")"
             echo "has_changes=$(jq -r .hasChanges "$RUNNER_TEMP/assessment.json")"
             echo "alerts=$(jq -r '(.alerts + .failures) | length' "$RUNNER_TEMP/assessment.json")"
+            echo "not_updated=$(jq -r '.failures | length' "$RUNNER_TEMP/assessment.json")"
+            echo "freshness=$(jq -r '.alerts | length' "$RUNNER_TEMP/assessment.json")"
             echo "plausibility=$(jq -r '.plausibility | length' "$RUNNER_TEMP/assessment.json")"
             echo "stale_manual=$(jq -r '.staleManual // 0' "$RUNNER_TEMP/assessment.json")"
           } >> "$GITHUB_OUTPUT"
@@ -271,12 +275,14 @@ jobs:
         env:
           GATE_FAILED: ${{ steps.assess.outputs.gate_failed }}
           ALERTS: ${{ steps.assess.outputs.alerts }}
+          NOT_UPDATED: ${{ steps.assess.outputs.not_updated }}
+          FRESHNESS: ${{ steps.assess.outputs.freshness }}
         run: |
           if [ "$GATE_FAILED" = "true" ]; then
             echo "::error::Gate failed, nothing pushed. See the issue / run summary."
             exit 1
           fi
           if [ "$ALERTS" != "0" ]; then
-            echo "::error::$ALERTS part(s) not updated or freshness alert(s). See the issue / run summary."
+            echo "::error::$ALERTS part(s) not updated or freshness alert(s): $NOT_UPDATED not updated, $FRESHNESS freshness alert(s). See the issue / run summary."
             exit 1
           fi

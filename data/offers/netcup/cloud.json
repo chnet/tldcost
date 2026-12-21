@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-cloud",
-    "fetched_at": "2026-12-15T02:32:12Z",
+    "fetched_at": "2026-12-21T16:01:18Z",
     "method": "scrape",
-    "evidence_hash": "sha256:9d774b5c53efe4b652e4677dbc9409b85c386dc6b881173bd15e11fb4fdb5cf7",
+    "evidence_hash": "sha256:a197554d4c022aaa4d19a504ef67a7adbefbb44e286e4e17979cefdea6a3cf02",
     "confidence": "high"
   },
   "provider_verified": false

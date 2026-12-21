@@ -49,9 +49,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/ai-domain/",
-    "fetched_at": "2026-12-15T02:32:44Z",
+    "fetched_at": "2026-12-21T16:01:49Z",
     "method": "scrape",
-    "evidence_hash": "sha256:79fbac32af72480bb6120da23f58dcd9232aafb94358cf3234045209538dbf46",
+    "evidence_hash": "sha256:3f674589e2e9f3a3da85f3d3844e9a2c5040d74144b60be52bc81228635ebe8f",
     "confidence": "high"
   },
   "provider_verified": false

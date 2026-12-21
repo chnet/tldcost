@@ -43,9 +43,9 @@
   },
   "evidence": {
     "source_url": "https://www.united-domains.de/domain-registrieren/preisliste/",
-    "fetched_at": "2026-12-15T02:32:53Z",
+    "fetched_at": "2026-12-21T16:01:58Z",
     "method": "scrape",
-    "evidence_hash": "sha256:034554b022974a0fcc2a23ea82707c8295c4207168501c7dee7748e13a6b8d28",
+    "evidence_hash": "sha256:f7e77fb39eedc4a355dac070683b8cedfb84ee7791940eefc9e28b5b2b65cf20",
     "confidence": "high"
   },
   "provider_verified": false

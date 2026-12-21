@@ -50,7 +50,7 @@
   },
   "evidence": {
     "source_url": "https://chnet.domains/preise/",
-    "fetched_at": "2026-12-15T02:31:45Z",
+    "fetched_at": "2026-12-21T16:00:50Z",
     "method": "scrape",
     "evidence_hash": "sha256:efdb273c3fa835970afb7fb02a719b377edf4bc9430a4fe137f59a1fd5910497",
     "confidence": "high"

@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-dev",
-    "fetched_at": "2026-12-15T02:31:59Z",
+    "fetched_at": "2026-12-21T16:01:05Z",
     "method": "scrape",
-    "evidence_hash": "sha256:682830fca7d6b0c46def633c7e6297be3c8bb31d68ae248eeac38cafc6a6419c",
+    "evidence_hash": "sha256:bf8871ca4b039a2c4c88ca990443c74ad6b781fa91386080893fea0616c13766",
     "confidence": "high"
   },
   "provider_verified": false

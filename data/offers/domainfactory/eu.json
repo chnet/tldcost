@@ -19,9 +19,9 @@
   },
   "evidence": {
     "source_url": "https://www.df.eu/de/domains/",
-    "fetched_at": "2026-12-15T02:31:47Z",
+    "fetched_at": "2026-12-21T16:00:52Z",
     "method": "scrape",
-    "evidence_hash": "sha256:519b9a9c96ef91549f0e8a1d62b94baf9e417ed7f0bd8a517792ba4102d46f9f",
+    "evidence_hash": "sha256:a9f040a1cb55e5d395717a1eb5cf49e1ca4bbe673a94b009e6da1965309a92fe",
     "confidence": "high"
   },
   "provider_verified": false

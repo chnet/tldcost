@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-io",
-    "fetched_at": "2026-12-15T02:31:58Z",
+    "fetched_at": "2026-12-21T16:01:04Z",
     "method": "scrape",
-    "evidence_hash": "sha256:e6ddc50ed9aa6c20dd3c65361eafa36ee6ec8e3682217c73b0ca3d40bd03ec29",
+    "evidence_hash": "sha256:3999b7331f9f66f215a4674fe6bd15a2ec6a1ab3b007996d9972ee4dd837f610",
     "confidence": "high"
   },
   "provider_verified": false

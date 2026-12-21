@@ -32,9 +32,9 @@
   "evidence": {
     "source_url": "https://www.checkdomain.de/ch-domain/",
     "source_endpoint": "https://www.checkdomain.de/domains/",
-    "fetched_at": "2026-12-15T02:31:42Z",
+    "fetched_at": "2026-12-21T16:00:48Z",
     "method": "scrape",
-    "evidence_hash": "sha256:eb906c1a7ec8990e0e5620756c899a83eb9e9029c84becd196381476d85318a0",
+    "evidence_hash": "sha256:c25b4e35881420d68d6d12591302e8d8ba3423e0ed76068c977a60e83d96dea7",
     "confidence": "high"
   },
   "provider_verified": false

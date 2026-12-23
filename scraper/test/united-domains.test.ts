@@ -4,6 +4,7 @@ import {
   parseFootnotes,
   parsePromo,
   parseRows,
+  plain,
   UD_PRICE_LIST,
   unitedDomains,
 } from '../src/adapters/united-domains.js';
@@ -246,5 +247,37 @@ describe('united-domains adapter', () => {
         ['5', 'b'],
       ]),
     );
+  });
+
+  it('leaves no "<" of the markup behind; an entity "&#60;" still decodes to "<"', () => {
+    expect(plain('a <script')).toBe('a script');
+    expect(plain('<scr<script>ipt>x')).not.toContain('<');
+    expect(plain('a &#60; b')).toBe('a < b');
+  });
+
+  it('drops the rest of the text after an unclosed comment', () => {
+    expect(plain('a <!--')).toBe('a');
+    expect(plain('a <!-- b')).toBe('a');
+    expect(plain('a <!-- b > c')).toBe('a');
+  });
+
+  // Regression check only: 7272a07d gives the same results.
+  it('leaves no comment behind when a removal forms a new one', () => {
+    expect(plain('<!-<!---->-->')).toBe('');
+    expect(plain('x<!-<!---->-->y')).toBe('xy');
+    expect(plain('a <!-- b --> c <!-- d --> e')).toBe('a c e');
+  });
+
+  // Regression check only (e5aee930 gives the same results): the tag pass is exactly /<[^>]+>/g.
+  it('drops a tag up to the next ">"; leaves "<>" and an unclosed "<" to the strip', () => {
+    expect(plain('a<>b')).toBe('a>b');
+    expect(plain('a<b')).toBe('ab');
+    expect(plain('<a<b>c>')).toBe('c>');
+    expect(plain('x<span\n class="y">z</span>')).toBe('xz');
+  });
+
+  // Regression check only (e5aee930 gives the same result): like /<sup>[\s\S]*?<\/sup>/g.
+  it('keeps a unit "<sup>" without "</sup>" for plain(), which removes it as a tag', () => {
+    expect(parseRows(listWith([{ unit: '/Jahr<sup>1' }])).get('de')?.unit).toBe('/Jahr1');
   });
 });

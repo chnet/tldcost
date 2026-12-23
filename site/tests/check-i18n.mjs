@@ -48,7 +48,13 @@ function links(html, rel) {
 
 /** Text of an English page without lang="de" elements, scripts, styles and island props. */
 function englishText(html) {
-  let s = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
+  // repeated until nothing changes, so a removal cannot leave a new script or style element behind
+  let s = html;
+  let previous;
+  do {
+    previous = s;
+    s = s.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
+  } while (s !== previous);
   s = s.replace(/<astro-island\b[^>]*>/g, '<astro-island>');
   // innermost first, repeated: elements marked lang="de" (not hreflang)
   for (let i = 0; i < 5; i++) {

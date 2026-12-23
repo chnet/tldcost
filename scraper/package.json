@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "@tldcost/core": "*",
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.2"
   }
 }

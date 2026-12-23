@@ -89,20 +89,20 @@ export function parseFilters(
   raw: string | null,
   byId: ReadonlyMap<string, ColumnDef> = COLUMN_BY_ID,
 ): Filters {
-  // no prototype: `id` comes from the URL (only known column ids are written, but a plain object
-  // would also carry __proto__/constructor)
-  const out: Record<string, Filter> = Object.create(null) as Record<string, Filter>;
-  if (!raw) return out;
-  for (const part of raw.split(';')) {
+  // `id` comes from the URL. Only known column ids are kept; they are collected in a Map, so no
+  // property name is computed from the URL, and the result has no prototype (a plain object would
+  // also carry __proto__/constructor)
+  const found = new Map<string, Filter>();
+  for (const part of raw ? raw.split(';') : []) {
     const i = part.indexOf(':');
     if (i <= 0) continue;
     const id = part.slice(0, i);
     const col = byId.get(id);
-    if (!col || id === 'provider' || id in out) continue;
+    if (!col || id === 'provider' || found.has(id)) continue;
     const f = parseSpec(col, part.slice(i + 1));
-    if (f) out[id] = f;
+    if (f) found.set(id, f);
   }
-  return out;
+  return Object.setPrototypeOf(Object.fromEntries(found), null) as Filters;
 }
 
 function specOf(f: Filter): string {

@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { ApiClient } from '../src/api.js';
 
 export const BASE = 'https://api.test/api/v1';
-export const fixturePath = (p: string) => join(import.meta.dirname, 'fixtures', p);
+const FIXTURES = join(import.meta.dirname, 'fixtures');
+/** A fixture file below fixtures/; a name that resolves outside it throws (js/path-injection). */
+export const fixturePath = (p: string) => {
+  const full = resolve(FIXTURES, p);
+  if (!full.startsWith(FIXTURES + sep)) throw new Error(`fixture outside fixtures/: ${p}`);
+  return full;
+};
 export const fixture = <T = Record<string, unknown>>(p: string): T =>
   JSON.parse(readFileSync(fixturePath(p), 'utf8')) as T;
 

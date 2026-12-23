@@ -74,11 +74,20 @@ const decode = (s: string): string =>
     .replace(/&euro;/g, '€')
     .replace(/&amp;/g, '&');
 
-/** Comments and tags removed (inline markup: no space added), entities and whitespace normalised. */
-export const plain = (html: string): string =>
-  decode(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ''))
-    .replace(/\s+/g, ' ')
-    .trim();
+/**
+ * Comments and tags removed (inline markup: no space added), entities and whitespace normalised.
+ * The removal repeats until the text no longer changes, so a removal cannot leave a new comment or
+ * tag behind.
+ */
+export const plain = (html: string): string => {
+  let text = html;
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '');
+  } while (text !== previous);
+  return decode(text).replace(/\s+/g, ' ').trim();
+};
 
 /** "5 €" -> 500, "1.019 €" -> 101900, "7,50 €" -> 750. Throws on anything else. */
 export function euroCents(text: string): number {

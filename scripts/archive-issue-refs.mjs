@@ -18,7 +18,7 @@
 // usage: node scripts/archive-issue-refs.mjs [--write] [--report <file.md>]
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 
 /** Not rewritten at all: generated files and this script. */
@@ -254,6 +254,20 @@ export function syncSourceHash(enText, oldDe, newDe) {
   return enText.replace(m[0], m[0].replace(m[2], sha256(newDe)));
 }
 
+/**
+ * The file's content, or undefined when it is not there (listed by git, gone from the worktree).
+ * One read instead of exists-then-read, so nothing can change between a check and the use
+ * (CodeQL js/file-system-race). ENOENT and ENOTDIR are the cases existsSync answered with false.
+ */
+function readIfThere(path, encoding) {
+  try {
+    return readFileSync(path, encoding);
+  } catch (err) {
+    if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return undefined;
+    throw err;
+  }
+}
+
 function main(argv) {
   const write = argv.includes('--write');
   const reportAt = argv.indexOf('--report');
@@ -265,8 +279,8 @@ function main(argv) {
   const excluded = [];
   const hashes = [];
   for (const path of files) {
-    if (!existsSync(path)) continue;
-    const buf = readFileSync(path);
+    const buf = readIfThere(path);
+    if (buf === undefined) continue;
     if (buf.includes(0)) continue; // binary
     const text = buf.toString('utf8');
     if (!/#\d/.test(text)) continue;
@@ -294,11 +308,12 @@ function main(argv) {
     if (write) writeFileSync(path, r.text);
     const de = /^docs\/pages\/([^/]+)\.md$/.exec(path);
     const en = de && `docs/pages/en/${de[1]}.md`;
-    if (en && existsSync(en)) {
+    const enText = en ? readIfThere(en, 'utf8') : undefined;
+    if (enText !== undefined) {
       // The source_sha256 of an EN legal page is part of its approved text: never changed here.
       if (OWNER_APPROVED.has(en))
         throw new Error(`${path} changed: ${en} would need a new source_sha256 (owner approval)`);
-      const next = syncSourceHash(readFileSync(en, 'utf8'), text, r.text);
+      const next = syncSourceHash(enText, text, r.text);
       hashes.push({ path: en, updated: next !== null });
       if (next !== null && write) writeFileSync(en, next);
     }

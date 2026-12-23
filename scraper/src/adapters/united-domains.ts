@@ -75,16 +75,36 @@ const decode = (s: string): string =>
     .replace(/&amp;/g, '&');
 
 /**
+ * One pass that removes each "<!--" up to the next "-->", left to right like /<!--[\s\S]*?-->/g;
+ * an unclosed "<!--" removes the rest of the text. No regex here, so the comment removal is not a
+ * multi-character replace (CodeQL js/incomplete-multi-character-sanitization).
+ */
+const dropComments = (text: string): string => {
+  let out = '';
+  let from = 0;
+  let start = text.indexOf('<!--');
+  while (start >= 0) {
+    out += text.slice(from, start);
+    const end = text.indexOf('-->', start + 4);
+    if (end < 0) return out;
+    from = end + 3;
+    start = text.indexOf('<!--', from);
+  }
+  return out + text.slice(from);
+};
+
+/**
  * Comments and tags removed (inline markup: no space added), entities and whitespace normalised.
  * The removal repeats until the text no longer changes, so a removal cannot leave a new comment or
- * tag behind; a "<" left after it (an unclosed tail such as "a <script") is dropped.
+ * tag behind; a "<" of the markup left after it (an unclosed tag such as "a <script") is dropped.
+ * Entities are decoded after that, so "&#60;" in the text still gives a "<".
  */
 export const plain = (html: string): string => {
   let text = html;
   let previous: string;
   do {
     previous = text;
-    text = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '');
+    text = dropComments(text).replace(/<[^>]+>/g, '');
   } while (text !== previous);
   return decode(text.replace(/</g, '')).replace(/\s+/g, ' ').trim();
 };

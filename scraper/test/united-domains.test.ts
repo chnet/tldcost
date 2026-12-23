@@ -249,9 +249,22 @@ describe('united-domains adapter', () => {
     );
   });
 
-  it('leaves no "<" behind, also from an unclosed tail', () => {
+  it('leaves no "<" of the markup behind; an entity "&#60;" still decodes to "<"', () => {
     expect(plain('a <script')).toBe('a script');
-    expect(plain('a <!--')).toBe('a !--');
     expect(plain('<scr<script>ipt>x')).not.toContain('<');
+    expect(plain('a &#60; b')).toBe('a < b');
+  });
+
+  it('drops the rest of the text after an unclosed comment', () => {
+    expect(plain('a <!--')).toBe('a');
+    expect(plain('a <!-- b')).toBe('a');
+    expect(plain('a <!-- b > c')).toBe('a');
+  });
+
+  // Regression check only: 7272a07d gives the same results.
+  it('leaves no comment behind when a removal forms a new one', () => {
+    expect(plain('<!-<!---->-->')).toBe('');
+    expect(plain('x<!-<!---->-->y')).toBe('xy');
+    expect(plain('a <!-- b --> c <!-- d --> e')).toBe('a c e');
   });
 });

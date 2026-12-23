@@ -267,4 +267,17 @@ describe('united-domains adapter', () => {
     expect(plain('x<!-<!---->-->y')).toBe('xy');
     expect(plain('a <!-- b --> c <!-- d --> e')).toBe('a c e');
   });
+
+  // Regression check only (e5aee930 gives the same results): the tag pass is exactly /<[^>]+>/g.
+  it('drops a tag up to the next ">"; leaves "<>" and an unclosed "<" to the strip', () => {
+    expect(plain('a<>b')).toBe('a>b');
+    expect(plain('a<b')).toBe('ab');
+    expect(plain('<a<b>c>')).toBe('c>');
+    expect(plain('x<span\n class="y">z</span>')).toBe('xz');
+  });
+
+  // Regression check only (e5aee930 gives the same result): like /<sup>[\s\S]*?<\/sup>/g.
+  it('keeps a unit "<sup>" without "</sup>" for plain(), which removes it as a tag', () => {
+    expect(parseRows(listWith([{ unit: '/Jahr<sup>1' }])).get('de')?.unit).toBe('/Jahr1');
+  });
 });

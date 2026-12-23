@@ -94,6 +94,43 @@ const dropComments = (text: string): string => {
 };
 
 /**
+ * One pass like /<[^>]+>/g, without a regex: each "<" up to the next ">" is removed when at least
+ * one other character lies between; "<>" and a "<" without a later ">" are kept.
+ */
+const dropTags = (text: string): string => {
+  let out = '';
+  let from = 0;
+  let start = text.indexOf('<');
+  while (start >= 0) {
+    const end = text.indexOf('>', start + 1);
+    if (end < 0) break;
+    if (end === start + 1) {
+      start = text.indexOf('<', end);
+      continue;
+    }
+    out += text.slice(from, start);
+    from = end + 1;
+    start = text.indexOf('<', from);
+  }
+  return out + text.slice(from);
+};
+
+/** Each "<sup>" up to the next "</sup>" removed, like /<sup>[\s\S]*?<\/sup>/g, without a regex. */
+const dropSup = (html: string): string => {
+  let out = '';
+  let from = 0;
+  let start = html.indexOf('<sup>');
+  while (start >= 0) {
+    const end = html.indexOf('</sup>', start + 5);
+    if (end < 0) break;
+    out += html.slice(from, start);
+    from = end + 6;
+    start = html.indexOf('<sup>', from);
+  }
+  return out + html.slice(from);
+};
+
+/**
  * Comments and tags removed (inline markup: no space added), entities and whitespace normalised.
  * The removal repeats until the text no longer changes, so a removal cannot leave a new comment or
  * tag behind; a "<" of the markup left after it (an unclosed tag such as "a <script") is dropped.
@@ -104,9 +141,9 @@ export const plain = (html: string): string => {
   let previous: string;
   do {
     previous = text;
-    text = dropComments(text).replace(/<[^>]+>/g, '');
+    text = dropTags(dropComments(text));
   } while (text !== previous);
-  return decode(text.replace(/</g, '')).replace(/\s+/g, ' ').trim();
+  return decode(text.replaceAll('<', '')).replace(/\s+/g, ' ').trim();
 };
 
 /** "5 €" -> 500, "1.019 €" -> 101900, "7,50 €" -> 750. Throws on anything else. */
@@ -160,7 +197,7 @@ export function parseRows(html: string): Map<string, UdRow> {
       tld,
       price: plain(numbers[0]?.[1] as string),
       dataPrice: /\bdata-price="([^"]*)"/.exec(chunk)?.[1] ?? null,
-      unit: unitHtml === null ? null : plain(unitHtml.replace(/<sup>[\s\S]*?<\/sup>/g, '')),
+      unit: unitHtml === null ? null : plain(dropSup(unitHtml)),
       footnote: unitHtml === null ? null : (/<sup>(\d+)<\/sup>/.exec(unitHtml)?.[1] ?? null),
     });
   }

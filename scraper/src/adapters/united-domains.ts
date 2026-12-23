@@ -77,7 +77,7 @@ const decode = (s: string): string =>
 /**
  * Comments and tags removed (inline markup: no space added), entities and whitespace normalised.
  * The removal repeats until the text no longer changes, so a removal cannot leave a new comment or
- * tag behind.
+ * tag behind; a "<" left after it (an unclosed tail such as "a <script") is dropped.
  */
 export const plain = (html: string): string => {
   let text = html;
@@ -86,7 +86,7 @@ export const plain = (html: string): string => {
     previous = text;
     text = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '');
   } while (text !== previous);
-  return decode(text).replace(/\s+/g, ' ').trim();
+  return decode(text.replace(/</g, '')).replace(/\s+/g, ' ').trim();
 };
 
 /** "5 €" -> 500, "1.019 €" -> 101900, "7,50 €" -> 750. Throws on anything else. */

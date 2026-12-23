@@ -4,6 +4,7 @@ import {
   parseFootnotes,
   parsePromo,
   parseRows,
+  plain,
   UD_PRICE_LIST,
   unitedDomains,
 } from '../src/adapters/united-domains.js';
@@ -246,5 +247,11 @@ describe('united-domains adapter', () => {
         ['5', 'b'],
       ]),
     );
+  });
+
+  it('leaves no "<" behind, also from an unclosed tail', () => {
+    expect(plain('a <script')).toBe('a script');
+    expect(plain('a <!--')).toBe('a !--');
+    expect(plain('<scr<script>ipt>x')).not.toContain('<');
   });
 });

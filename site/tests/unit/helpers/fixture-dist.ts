@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { loadData } from '@tldcost/core/load';
-import { sitemapUrls, sitemapXml } from '../../../integrations/sitemap.mjs';
+import { lastmodDates, sitemapUrls, sitemapXml } from '../../../integrations/sitemap.mjs';
 import {
   apiTlds,
   buildAll,
@@ -156,7 +156,7 @@ export function fixtureDist(): FixtureDist {
   );
   write('api/v1/index.html', page('/api/v1/', { noindex: true }));
   write('404.html', page('/404.html', { noindex: true, body: '<div lang="en">Not found</div>' }));
-  write('sitemap.xml', sitemapXml(sitemapUrls(paths, SITE_ORIGIN)));
+  write('sitemap.xml', sitemapXml(sitemapUrls(paths, SITE_ORIGIN), lastmodDates(buildAll(data))));
   write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`);
   for (const cc of new Set(data.providers.map((p) => p.country.toLowerCase()))) {
     write(`flags/${cc}.svg`, '<svg xmlns="http://www.w3.org/2000/svg"/>');

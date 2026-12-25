@@ -8,6 +8,9 @@
 //     or file exists for a TLD without offers;
 //   - sitemap.xml lists every built HTML page except 404.html and the /api/v1/ index (both
 //     noindex), and robots.txt points to it; /api/v1/index.html exists (archive issue 59);
+//   - in the sitemap, every page with prices has one <lastmod> = the data date (newest
+//     evidence.fetched_at of the TLD for a TLD page, of all offers for the home page and the
+//     portfolio calculator), never the build time; text pages have none;
 //   - every provider country has its flag (/flags/<cc>.svg, flag-icons copied into public/flags/)
 //     and the flag licence is served;
 //   - no page needs an inline script or style (tests/check-csp.mjs; the CSP allows 'self' only);

@@ -11,6 +11,7 @@ import {
   budgetFindings,
   check,
   contractFindings,
+  lastmodFindings,
   PAGE_BUDGET,
   pageType,
   SCHEMAS,
@@ -153,6 +154,90 @@ describe('build checks', () => {
     expect(findings((d) => d.write('robots.txt', 'User-agent: *\nAllow: /\n'))).toEqual([
       'robots.txt: no Sitemap line',
     ]);
+  });
+
+  it('require the data date as <lastmod> on pages with prices and none on text pages', () => {
+    const swap = (from: RegExp, to: string) => (d: ReturnType<typeof fixtureDist>) =>
+      d.write('sitemap.xml', readFileSync(join(d.dir, 'sitemap.xml'), 'utf8').replace(from, to));
+    const sitemapErrors = (breakIt: (d: ReturnType<typeof fixtureDist>) => void) =>
+      findings(breakIt).filter((e) => e.startsWith('sitemap.xml: '));
+    // a date that is not the data date (as a build date would be) on the first URL; fixed, so
+    // the case never depends on the day it runs
+    expect(
+      sitemapErrors(swap(/<lastmod>[^<]*<\/lastmod>/, '<lastmod>2999-01-01</lastmod>')),
+    ).toEqual([
+      expect.stringMatching(
+        /^sitemap\.xml: https:\/\/tldcost\.io\/\S*: <lastmod> 2999-01-01, want the data date \S+$/,
+      ),
+    ]);
+    // a <url> entry without <loc>, and a <loc> outside any <url> (its <url> tag removed)
+    expect(
+      sitemapErrors(swap(/<\/urlset>/, '  <url><lastmod>2026-11-12</lastmod></url>\n</urlset>')),
+    ).toContainEqual(expect.stringMatching(/<url> entries, \d+ <loc>$/));
+    expect(sitemapErrors(swap(/<url>(<loc>)/, '$1'))).toContainEqual(
+      expect.stringMatching(/<url> entries, \d+ <loc>$/),
+    );
+    // no <lastmod> at all on the first URL
+    expect(sitemapErrors(swap(/<lastmod>[^<]*<\/lastmod>/, ''))).toEqual([
+      expect.stringMatching(/: 0 <lastmod>, want 1 /),
+    ]);
+    // a TLD page with a date that is not the newest fetched_at of its TLD
+    const tldUrl = /(<loc>https:\/\/tldcost\.io\/tld\/[^<]+<\/loc>)<lastmod>[^<]*<\/lastmod>/;
+    expect(sitemapErrors(swap(tldUrl, '$1<lastmod>1999-01-01</lastmod>'))).toEqual([
+      expect.stringMatching(/\/tld\/[^/]+\/: <lastmod> 1999-01-01, want the data date /),
+    ]);
+    // a <lastmod> on a text page
+    const textUrl = /(<loc>https:\/\/tldcost\.io\/methodik\/<\/loc>)/;
+    expect(sitemapErrors(swap(textUrl, '$1<lastmod>2026-11-12</lastmod>'))).toEqual([
+      'sitemap.xml: https://tldcost.io/methodik/: <lastmod> without a data date',
+    ]);
+  });
+
+  it('compute the expected <lastmod> per page on their own (lastmodFindings)', () => {
+    const offers = [
+      { tld: 'de', evidence: { fetched_at: '2026-12-04T23:30:00Z' } },
+      { tld: 'io', evidence: { fetched_at: '2026-12-02T08:00:00Z' } },
+    ];
+    const xml = (home: string, io: string) =>
+      `<urlset>\n  <url><loc>https://tldcost.io/</loc><lastmod>${home}</lastmod></url>\n` +
+      `  <url><loc>https://tldcost.io/en/tld/io/</loc><lastmod>${io}</lastmod></url>\n</urlset>\n`;
+    expect(lastmodFindings(xml('2026-12-04', '2026-12-02'), offers)).toEqual([]);
+    // the site date on a TLD page whose own date is older
+    expect(lastmodFindings(xml('2026-12-04', '2026-12-04'), offers)).toEqual([
+      'https://tldcost.io/en/tld/io/: <lastmod> 2026-12-04, want the data date 2026-12-02',
+    ]);
+    // without offers: no <lastmod> allowed
+    expect(lastmodFindings(xml('2026-12-04', '2026-12-02'), [])).toEqual([
+      'https://tldcost.io/: <lastmod> without a data date',
+      'https://tldcost.io/en/tld/io/: <lastmod> without a data date',
+    ]);
+    // two <lastmod> in one entry
+    const twice = '<lastmod>2026-12-04</lastmod>'.repeat(2);
+    expect(lastmodFindings(`<url><loc>https://tldcost.io/</loc>${twice}</url>`, offers)).toEqual([
+      'https://tldcost.io/: 2 <lastmod>, want 1 (2026-12-04)',
+    ]);
+    // which pages have a date: home and portfolio in both languages, no text page
+    const one = (path: string, lastmod: string) =>
+      lastmodFindings(`<url><loc>https://tldcost.io${path}</loc>${lastmod}</url>`, offers);
+    for (const path of ['/', '/en/', '/portfolio/', '/en/portfolio/']) {
+      expect(one(path, '<lastmod>2026-12-04</lastmod>'), path).toEqual([]);
+      expect(one(path, ''), path).toEqual([
+        `https://tldcost.io${path}: 0 <lastmod>, want 1 (2026-12-04)`,
+      ]);
+    }
+    for (const path of [
+      '/api/',
+      '/en/api/',
+      '/methodik/',
+      '/en/impressum/',
+      '/changelog/',
+      '/en/changelog/',
+    ]) {
+      expect(one(path, ''), path).toEqual([]);
+      expect(one(path, '<lastmod>2026-12-04</lastmod>'), path).toEqual([
+        `https://tldcost.io${path}: <lastmod> without a data date`,
+      ]);
+    }
   });
 
   it('require 404.html and the /api/v1/ index', () => {

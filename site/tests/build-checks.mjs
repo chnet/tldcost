@@ -143,6 +143,43 @@ export function titleFindings(html) {
   return out;
 }
 
+/** The pages with the prices of all TLDs; written out here, not taken from the integration. */
+const ALL_PRICES_PAGES = ['/', '/en/', '/portfolio/', '/en/portfolio/'].map((p) => `${SITE}${p}`);
+
+/**
+ * Every page with prices has exactly one <lastmod> in the sitemap, and it is the data date, not the
+ * build time: the UTC day of the newest evidence.fetched_at of the TLD's offers for /tld/<tld>/ and
+ * /en/tld/<tld>/, of all offers for ALL_PRICES_PAGES. Every other page shows no prices and has
+ * no data date: there must be no <lastmod>, as for all pages without offers.
+ * Computed here from the data dir on its own (not with integrations/sitemap.mjs), so a wrong
+ * date in the integration is caught.
+ */
+export function lastmodFindings(sitemap, offers) {
+  const out = [];
+  const newest = (list) => {
+    if (list.length === 0) return null;
+    const ms = Math.max(...list.map((o) => Date.parse(o.evidence.fetched_at)));
+    return new Date(ms).toISOString().slice(0, 10);
+  };
+  const site = newest(offers);
+  for (const [entry] of sitemap.matchAll(/<url>[\s\S]*?<\/url>/g)) {
+    const loc = /<loc>([^<]+)<\/loc>/.exec(entry)?.[1] ?? '?';
+    const mods = [...entry.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)].map((m) => m[1]);
+    const tld = /^https:\/\/[^/]+\/(?:en\/)?tld\/([^/]+)\/$/.exec(loc)?.[1];
+    let want = null;
+    if (tld) want = newest(offers.filter((o) => o.tld === tld));
+    else if (ALL_PRICES_PAGES.includes(loc)) want = site;
+    if (want === null) {
+      if (mods.length) out.push(`${loc}: <lastmod> without a data date`);
+    } else if (mods.length !== 1) {
+      out.push(`${loc}: ${mods.length} <lastmod>, want 1 (${want})`);
+    } else if (mods[0] !== want) {
+      out.push(`${loc}: <lastmod> ${mods[0]}, want the data date ${want}`);
+    }
+  }
+  return out;
+}
+
 export function check(distArg, dataArg) {
   const dist = resolve(distArg);
   const errors = [];
@@ -225,6 +262,10 @@ export function check(distArg, dataArg) {
   if (!isDeepStrictEqual(locs, htmlPages)) {
     fail(`sitemap.xml: ${JSON.stringify(locs)} != pages ${JSON.stringify(htmlPages)}`);
   }
+  // every <loc> sits in its own <url> entry (lastmodFindings reads the entries)
+  const entries = (sitemap.match(/<url>/g) ?? []).length;
+  if (entries !== locs.length) fail(`sitemap.xml: ${entries} <url> entries, ${locs.length} <loc>`);
+  for (const e of lastmodFindings(sitemap, data.offers)) fail(`sitemap.xml: ${e}`);
   if (!existsSync(join(dist, '404.html'))) fail('404.html missing');
   if (!existsSync(join(api, 'index.html'))) fail('api/v1/index.html missing');
   for (const f of htmlFiles(dist)) {

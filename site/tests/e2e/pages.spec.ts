@@ -36,7 +36,7 @@ for (const { path, title } of PAGES) {
     const res = await request.get(path);
     expect(res.status()).toBe(200);
     const html = await res.text();
-    expect(html).toContain(`<title>${title} · tldcost</title>`);
+    expect(html).toContain(`<title>${title} | tldcost</title>`);
     expect(html).toMatch(/<h1\b/);
     for (const marker of ['<!--', 'OWNER', 'TODO']) expect(html).not.toContain(marker);
     // the only script: the theme switch, as a file from this origin (no inline script)

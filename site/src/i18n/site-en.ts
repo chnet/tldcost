@@ -113,7 +113,8 @@ export const siteEn: SiteMessages = {
       end: '.',
     },
     index: {
-      title: 'tldcost: domain prices compared',
+      // titles: the page's own part only; Layout adds " | tldcost" (src/lib/title.ts, max. 60)
+      title: 'Domain prices compared',
       description:
         'Transparent price comparison for domains: total cost over 2, 3 and 5 years, renewal prices and contract terms. Open data, no affiliate links.',
       h1: 'Domain prices compared',
@@ -121,7 +122,7 @@ export const siteEn: SiteMessages = {
         'Without JavaScript the table only shows .de with the default sort (total over 3 years, gross).',
     },
     tld: {
-      title: (tld) => `.${tld} domains: prices and total cost compared | tldcost`,
+      title: (tld) => `.${tld} domains: prices and total cost compared`,
       description: (tld, n) =>
         `What does a .${tld} domain cost? Prices from ${n} ${n2(n, 'provider', 'providers')} with total cost over 2, 3 and 5 years, renewal and contract terms. No affiliate links.`,
       h1: (tld) => `.${tld} domains: prices and total cost over 2, 3 and 5 years`,
@@ -133,7 +134,7 @@ export const siteEn: SiteMessages = {
       otherTlds: 'Other extensions',
     },
     portfolio: {
-      title: 'Portfolio calculator: several domains compared · tldcost',
+      title: 'Portfolio calculator: several domains compared',
       description:
         'What does a domain portfolio cost over 1, 2, 3 or 5 years? Total price per provider for several extensions, newly registered or transferred. No affiliate links.',
       h1: 'Portfolio calculator',
@@ -142,7 +143,7 @@ export const siteEn: SiteMessages = {
       noscript: 'The portfolio calculator runs in your browser and needs JavaScript.',
     },
     api: {
-      title: 'API: domain prices as open data | tldcost',
+      title: 'API: domain prices as open data',
       description:
         'All tldcost prices and contract terms as static JSON files: no key, no cookies, with an OpenAPI description and JSON Schema.',
       h1: 'API: all data as JSON',

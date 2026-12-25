@@ -108,6 +108,40 @@ export function budgetFindings(dist, budget = PAGE_BUDGET) {
   return out;
 }
 
+/** The title pattern of src/lib/title.ts, written out here: the check does not reuse that code. */
+export const TITLE_SUFFIX = ' | tldcost';
+export const TITLE_MAX = 60;
+/** Where the titles are written, for the finding on a long title. */
+export const TITLE_SOURCE =
+  'site/src/i18n/site-de.ts, site-en.ts (pages.*.title), docs/pages/ (front matter) or 404.astro';
+const decodeTitle = (s) =>
+  s.replace(
+    /&(amp|lt|gt|quot|#39|#x27);/g,
+    (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" })[e],
+  );
+
+/**
+ * One <title> per page, "<page title> | tldcost" with that separator only once and no other
+ * separator (" · "), at most TITLE_MAX characters (search engines cut longer titles).
+ */
+export function titleFindings(html) {
+  const titles = [...html.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => decodeTitle(m[1]));
+  if (titles.length !== 1) return [`${titles.length} <title> elements, want 1`];
+  const title = titles[0];
+  const out = [];
+  const name = title.endsWith(TITLE_SUFFIX) ? title.slice(0, -TITLE_SUFFIX.length) : null;
+  if (name === null || name === '' || name.includes(' | ') || name.includes(' · ')) {
+    out.push(`title "${title}" is not "<page title>${TITLE_SUFFIX}"`);
+  }
+  const length = [...title].length;
+  if (length > TITLE_MAX) {
+    out.push(
+      `title "${title}" has ${length} characters, ${length - TITLE_MAX} too many (max. ${TITLE_MAX}); text: ${TITLE_SOURCE}`,
+    );
+  }
+  return out;
+}
+
 export function check(distArg, dataArg) {
   const dist = resolve(distArg);
   const errors = [];
@@ -198,6 +232,7 @@ export function check(distArg, dataArg) {
       fail(`${relative(dist, f)}: ${e} (blocked by the CSP, script-src/style-src 'self' only)`);
     }
     for (const e of metaDescriptionFindings(html)) fail(`${relative(dist, f)}: ${e}`);
+    for (const e of titleFindings(html)) fail(`${relative(dist, f)}: ${e}`);
   }
   for (const e of lazyChunkFindings(dist)) fail(e);
   for (const e of budgetFindings(dist)) fail(e);

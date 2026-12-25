@@ -118,7 +118,8 @@ export const siteDe = {
       end: '.',
     },
     index: {
-      title: 'tldcost: Domainpreise im Vergleich',
+      // titles: the page's own part only; Layout adds " | tldcost" (src/lib/title.ts, max. 60)
+      title: 'Domainpreise im Vergleich',
       description:
         'Transparenter Preisvergleich für Domains: Gesamtkosten über 2, 3 und 5 Jahre, Verlängerungspreise und Vertragsbedingungen. Offene Daten, keine Affiliate-Links.',
       h1: 'Domainpreise im Vergleich',
@@ -126,7 +127,7 @@ export const siteDe = {
         'Ohne JavaScript zeigt die Tabelle nur .de mit der Standard-Sortierung (Summe 3 Jahre, brutto).',
     },
     tld: {
-      title: (tld: string) => `.${tld}-Domains: Preise und Gesamtkosten im Vergleich | tldcost`,
+      title: (tld: string) => `.${tld}-Domains: Preise und Gesamtkosten`,
       // At most 160 characters (tests/check-meta-description.mjs): with 10 to 99 providers this
       // text has room for a TLD of up to 9 letters.
       description: (tld: string, n: number) =>
@@ -140,7 +141,7 @@ export const siteDe = {
       otherTlds: 'Andere Endungen',
     },
     portfolio: {
-      title: 'Portfolio-Rechner: mehrere Domains im Vergleich · tldcost',
+      title: 'Portfolio-Rechner: mehrere Domains im Vergleich',
       description:
         'Was kostet ein Domain-Portfolio über 1, 2, 3 oder 5 Jahre? Gesamtpreis je Anbieter für mehrere Endungen, neu oder per Transfer. Keine Affiliate-Links.',
       h1: 'Portfolio-Rechner',
@@ -150,7 +151,7 @@ export const siteDe = {
     },
     /** /api/ (ApiPage.astro). HTML strings: inline <code>/<strong> markup; arguments are HTML too. */
     api: {
-      title: 'API: Domainpreise als offene Daten | tldcost',
+      title: 'API: Domainpreise als offene Daten',
       description:
         'Alle Preise und Vertragsbedingungen von tldcost als statische JSON-Dateien: ohne Schlüssel, ohne Cookies, mit OpenAPI-Beschreibung und JSON Schema.',
       h1: 'API: alle Daten als JSON',

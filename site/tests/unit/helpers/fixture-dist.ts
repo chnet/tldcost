@@ -34,18 +34,19 @@ export const FIXTURE_DESCRIPTION =
   'tldcost fixture page: a meta description of a valid length for the post-build checks.';
 
 /**
- * One page as the Layout writes it, reduced to what checkI18n, cspFindings and
+ * One page as the Layout writes it, reduced to what checkI18n, cspFindings, titleFindings and
  * metaDescriptionFindings read.
  */
 export function page(
   path: string,
-  opts: { noindex?: boolean; body?: string; description?: string } = {},
+  opts: { noindex?: boolean; body?: string; title?: string; description?: string } = {},
 ): string {
   const en = path.startsWith('/en/');
   const de = en ? path.slice(3) : path;
   const enPath = en ? path : `/en${path}`;
   const description = opts.description ?? FIXTURE_DESCRIPTION;
   const head =
+    `<title>${opts.title ?? 'Fixture | tldcost'}</title>` +
     `<meta name="description" content="${description}">` +
     (opts.noindex
       ? '<meta name="robots" content="noindex">'

@@ -17,6 +17,8 @@
 //     English pages (tests/check-i18n.mjs);
 //   - the stubbed preload helper is in effect and no lazy chunk needs CSS a page does not link
 //     (tests/check-lazy-chunks.mjs);
+//   - every page, the noindex pages included, has one <title> "<page title> | tldcost" of at most
+//     60 characters (issue 73, titleFindings in tests/build-checks.mjs);
 //   - the provider table on /methodik/ and /en/methodik/ lists exactly the providers of <data dir>
 //     (tests/check-provider-table.mjs; catches a reused Astro data store from another data dir).
 // The checks themselves are in tests/build-checks.mjs (check()); this file is the command line.

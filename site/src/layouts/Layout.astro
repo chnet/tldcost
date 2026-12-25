@@ -15,12 +15,14 @@ import { getCollection } from 'astro:content';
 import { PAGE_SLUGS } from '../content.config';
 import { LOCALES, langOf, pathIn } from '../i18n';
 import { SPONSORS_URL, repoLink } from '../lib/report.mjs';
+import { pageTitle } from '../lib/title';
 import '../styles/fonts.css';
 import '../styles/tokens.css';
 import '../styles/global.css';
 import '../styles/foundation.css';
 
 interface Props {
+  /** The page's own part of the title; Layout adds " | tldcost" (src/lib/title.ts). */
   title: string;
   description: string;
   /** Path of this page in the other language, when that version exists (hreflang, switch). */
@@ -31,6 +33,7 @@ interface Props {
   footnotes?: boolean;
 }
 const { title, description, other = null, noindex = false, footnotes = false } = Astro.props;
+const fullTitle = pageTitle(title);
 const path = Astro.url.pathname;
 const lang = langOf(path);
 const t = LOCALES[lang].s.layout;
@@ -112,7 +115,7 @@ const themes = [
           <meta property="og:type" content="website" />
           <meta property="og:site_name" content="tldcost.io" />
           <meta property="og:locale" content={lang === 'de' ? 'de_DE' : 'en_US'} />
-          <meta property="og:title" content={title} />
+          <meta property="og:title" content={fullTitle} />
           <meta property="og:description" content={description} />
           <meta property="og:url" content={canonical.href} />
           <meta property="og:image" content={ogImage} />
@@ -128,7 +131,7 @@ const themes = [
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23245'/%3E%3C/svg%3E"
     />
-    <title>{title}</title>
+    <title>{fullTitle}</title>
     {
       /* latin files of both fonts early, so the swap happens before the table is laid out */
       ['instrument-sans-latin', 'spline-sans-mono-latin'].map((f) => (

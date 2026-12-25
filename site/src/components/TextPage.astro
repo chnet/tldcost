@@ -25,7 +25,7 @@ const description =
   LOCALES[entry.data.lang].s.pages.text.descriptions[entry.data.slug] ?? `tldcost: ${entry.data.title}`;
 ---
 
-<Layout title={`${entry.data.title} · tldcost`} description={description} other={other}>
+<Layout title={entry.data.title} description={description} other={other}>
   <article class="tc-prose">
     {note && <p class="tc-translation">{note}</p>}
     {drift && <p class="tc-translation tc-drift" role="note">{t.drift}</p>}

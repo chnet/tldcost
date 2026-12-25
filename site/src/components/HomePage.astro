@@ -4,6 +4,7 @@
 import { LOCALES, pathIn, type Lang } from '../i18n';
 import { buildPayload } from '../lib/rows';
 import { siteData, siteHistory } from '../lib/site-data';
+import { homeLd } from '../lib/structured-data';
 import Layout from '../layouts/Layout.astro';
 import PriceTableDe from './PriceTableDe';
 import PriceTableEn from './PriceTableEn';
@@ -17,9 +18,17 @@ const L = LOCALES[lang];
 const t = L.s.pages.index;
 const r = L.s.pages.ranking;
 const json = JSON.stringify(buildPayload(siteData(), { locale: L, history: siteHistory() }));
+// structured data (issue #71): WebSite + Organization
+const jsonLd = homeLd({ lang, description: t.description });
 ---
 
-<Layout footnotes title={t.title} description={t.description} other={lang === 'de' ? '/en/' : '/'}>
+<Layout
+  footnotes
+  title={t.title}
+  description={t.description}
+  other={lang === 'de' ? '/en/' : '/'}
+  jsonLd={jsonLd}
+>
   <h1>{t.h1}</h1>
   <p class="lead">
     {r.text} {r.lead}<a href={pathIn(lang, '/methodik/')}>{r.link}</a>{r.end}

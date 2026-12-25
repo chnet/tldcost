@@ -13,6 +13,9 @@
 //   - no page needs an inline script or style (tests/check-csp.mjs; the CSP allows 'self' only);
 //   - every page has exactly one non-empty meta description; on indexable pages it has 50 to 160
 //     characters and an equal og:description (tests/check-meta-description.mjs);
+//   - the structured data (issue #71): valid JSON-LD data blocks, WebSite + Organization on the
+//     home pages, BreadcrumbList on the TLD pages, Dataset on the API pages, none elsewhere
+//     (tests/check-structured-data.mjs);
 //   - the English version (Archiv-Issue 33): page pairs, hreflang, canonical, html lang, no German UI text on
 //     English pages (tests/check-i18n.mjs);
 //   - the stubbed preload helper is in effect and no lazy chunk needs CSS a page does not link

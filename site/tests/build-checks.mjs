@@ -13,6 +13,7 @@ import { checkI18n } from './check-i18n.mjs';
 import { lazyChunkFindings } from './check-lazy-chunks.mjs';
 import { metaDescriptionFindings } from './check-meta-description.mjs';
 import { PROVIDER_TABLE_PAGES, providerTableFindings } from './check-provider-table.mjs';
+import { structuredDataFindings } from './check-structured-data.mjs';
 
 const SITE = 'https://tldcost.io';
 
@@ -233,6 +234,9 @@ export function check(distArg, dataArg) {
     }
     for (const e of metaDescriptionFindings(html)) fail(`${relative(dist, f)}: ${e}`);
     for (const e of titleFindings(html)) fail(`${relative(dist, f)}: ${e}`);
+    const rel = relative(dist, f).split(sep).join('/');
+    const path = `/${rel.replace(/index\.html$/, '')}`;
+    for (const e of structuredDataFindings(html, path)) fail(`${rel}: ${e}`);
   }
   for (const e of lazyChunkFindings(dist)) fail(e);
   for (const e of budgetFindings(dist)) fail(e);

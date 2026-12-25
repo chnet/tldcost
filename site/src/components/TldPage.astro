@@ -7,6 +7,7 @@ import { apiTlds, offersPath, tldPagePath } from '../lib/api';
 import { buildPayload } from '../lib/rows';
 import { siteData, siteHistory } from '../lib/site-data';
 import { payloadForTld } from '../lib/tld-payload';
+import { tldBreadcrumbLd } from '../lib/structured-data';
 import Layout from '../layouts/Layout.astro';
 import PriceTableDe from './PriceTableDe';
 import PriceTableEn from './PriceTableEn';
@@ -24,6 +25,13 @@ const data = siteData();
 const payload = payloadForTld(buildPayload(data, { locale: L, history: siteHistory() }), tld);
 const offers = data.offers.filter((o) => o.tld === tld);
 const providerCount = new Set(offers.map((o) => o.provider)).size;
+// structured data (issue #71): home (named like the "compare" navigation entry) > .<tld>
+const jsonLd = tldBreadcrumbLd({
+  homeName: L.s.layout.nav.compare,
+  homePath: pathIn(lang, '/'),
+  tld,
+  pagePath: pathIn(lang, tldPagePath(tld)),
+});
 const fetched = offers.map((o) => o.evidence.fetched_at).sort();
 const oldest = L.f.date(fetched[0] ?? '');
 const newest = L.f.date(fetched[fetched.length - 1] ?? '');
@@ -37,6 +45,7 @@ const json = JSON.stringify(payload);
   title={t.title(tld)}
   description={t.description(tld, providerCount)}
   other={pathIn(lang === 'de' ? 'en' : 'de', tldPagePath(tld))}
+  jsonLd={jsonLd}
 >
   <h1>{t.h1(tld)}</h1>
   <p class="lead">

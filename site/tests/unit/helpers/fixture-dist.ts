@@ -19,6 +19,13 @@ import {
 import { buildOpenApi } from '../../../src/lib/openapi';
 import { PROVIDER_TABLE_HEADERS } from '../../../src/lib/provider-sources.mjs';
 import { recordSchema } from '../../../src/lib/site-data';
+import {
+  datasetLd,
+  homeLd,
+  serializeLd,
+  tldBreadcrumbLd,
+  type JsonLd,
+} from '../../../src/lib/structured-data';
 
 export const FIXTURE_DATA = resolve(import.meta.dirname, '../../fixtures/data');
 
@@ -33,18 +40,50 @@ export function providerTableHtml(header: string[], names: string[]): string {
 export const FIXTURE_DESCRIPTION =
   'tldcost fixture page: a meta description of a valid length for the post-build checks.';
 
+/** The structured data the pages write for this path (issue #71), null for pages without it. */
+export function fixtureLd(path: string): JsonLd | null {
+  const en = path.startsWith('/en/');
+  const de = en ? path.slice(3) : path;
+  const home = en ? '/en/' : '/';
+  if (de === '/') return homeLd({ lang: en ? 'en' : 'de', description: 'tldcost' });
+  const tld = /^\/tld\/([^/]+)\/$/.exec(de)?.[1];
+  if (tld) return tldBreadcrumbLd({ homeName: 'tldcost', homePath: home, tld, pagePath: path });
+  if (de === '/api/')
+    return datasetLd({
+      name: 'API',
+      description: 'tldcost API',
+      pagePath: path,
+      allJsonPath: '/api/v1/all.json',
+      dateModified: null,
+    });
+  return null;
+}
+
+/** The <script type="application/ld+json"> data block as the Layout writes it. */
+export const ldScript = (ld: JsonLd) =>
+  `<script type="application/ld+json">${serializeLd(ld)}</script>`;
+
 /**
- * One page as the Layout writes it, reduced to what checkI18n, cspFindings, titleFindings and
- * metaDescriptionFindings read.
+ * One page as the Layout writes it, reduced to what checkI18n, cspFindings, titleFindings,
+ * metaDescriptionFindings and structuredDataFindings read. `ld` replaces the page's JSON-LD block
+ * ('' = none).
  */
 export function page(
   path: string,
-  opts: { noindex?: boolean; body?: string; title?: string; description?: string } = {},
+  opts: {
+    noindex?: boolean;
+    body?: string;
+    title?: string;
+    description?: string;
+    ld?: string;
+  } = {},
 ): string {
   const en = path.startsWith('/en/');
   const de = en ? path.slice(3) : path;
   const enPath = en ? path : `/en${path}`;
   const description = opts.description ?? FIXTURE_DESCRIPTION;
+  const own = opts.noindex ? null : fixtureLd(path);
+  const ld = opts.ld ?? (own ? ldScript(own) : '');
   const head =
     `<title>${opts.title ?? 'Fixture | tldcost'}</title>` +
     `<meta name="description" content="${description}">` +
@@ -54,7 +93,8 @@ export function page(
         `<link rel="alternate" hreflang="de" href="${SITE_ORIGIN}${de}">` +
         `<link rel="alternate" hreflang="en" href="${SITE_ORIGIN}${enPath}">` +
         `<link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${de}">` +
-        `<meta property="og:description" content="${description}">`);
+        `<meta property="og:description" content="${description}">` +
+        ld);
   const nav = `<nav class="tc-nav"><a href="${en ? '/en/api/' : '/api/'}">API</a></nav>`;
   return `<!doctype html><html lang="${en ? 'en' : 'de'}"><head>${head}</head><body>${nav}${opts.body ?? '<p>tldcost</p>'}</body></html>`;
 }

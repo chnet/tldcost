@@ -207,6 +207,25 @@ describe('build checks', () => {
       ),
     ).toEqual(['404.html: empty <meta name="description">']);
   });
+
+  it('run the structured-data check on every page (issue #71)', () => {
+    // only the JSON-LD findings: other checks may also report these reduced pages
+    const ldFindings = (breakIt: (d: ReturnType<typeof fixtureDist>) => void) =>
+      findings(breakIt).filter((e) => e.includes(': JSON-LD '));
+    const tld = fixtureDist().tlds[0];
+    const rel = `en/tld/${tld}/index.html`;
+    expect(ldFindings((d) => d.write(rel, page(`/en/tld/${tld}/`, { ld: '' })))).toEqual([
+      `${rel}: JSON-LD types [], expected ["BreadcrumbList"]`,
+    ]);
+    const broken = ldFindings((d) =>
+      d.write(
+        'portfolio/index.html',
+        page('/portfolio/', { ld: '<script type="application/ld+json">{"a":</script>' }),
+      ),
+    );
+    expect(broken).toHaveLength(1);
+    expect(broken[0]).toMatch(/^portfolio\/index\.html: JSON-LD block is not valid JSON \(/);
+  });
 });
 
 describe('check-build.mjs command line', () => {

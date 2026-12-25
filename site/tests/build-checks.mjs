@@ -93,6 +93,41 @@ export function pageType(rel) {
   return 'other';
 }
 
+/**
+ * Pages that link every TLD page of their language with a plain <a href> (issue 68): the home page,
+ * the portfolio and the methodology page, German (/tld/<tld>/) and English (/en/tld/<tld>/).
+ */
+export const TLD_LINK_PAGES = ['index.html', 'portfolio/index.html', 'methodik/index.html'];
+
+/**
+ * A page of TLD_LINK_PAGES that is missing or misses a link to a TLD page, as findings. Links in an
+ * HTML comment or a <template> do not count (they are not in the rendered page). An empty TLD list
+ * is a finding too, so the check never passes without checking a link.
+ */
+export function tldLinkFindings(dist, tlds) {
+  if (tlds.length === 0) return ['no TLDs to check the links to the TLD pages against'];
+  const out = [];
+  for (const prefix of ['', 'en/']) {
+    for (const base of TLD_LINK_PAGES) {
+      const rel = `${prefix}${base}`;
+      const file = join(dist, rel);
+      if (!existsSync(file)) {
+        out.push(`${rel} missing (links to the TLD pages)`);
+        continue;
+      }
+      const html = readFileSync(file, 'utf8')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<template\b[\s\S]*?<\/template>/gi, '');
+      const hrefs = new Set([...html.matchAll(/<a\b[^>]*?\shref="([^"]*)"/g)].map((m) => m[1]));
+      const lang = prefix ? '/en' : '';
+      const missing = tlds.filter((t) => !hrefs.has(`${lang}/tld/${t}/`));
+      if (missing.length)
+        out.push(`${rel}: no link to ${missing.map((t) => `${lang}/tld/${t}/`).join(', ')}`);
+    }
+  }
+  return out;
+}
+
 /** Pages above their budget, as findings. */
 export function budgetFindings(dist, budget = PAGE_BUDGET) {
   const out = [];
@@ -241,6 +276,7 @@ export function check(distArg, dataArg) {
     fail(`offers/*.json: ${files} != TLDs in data ${expected}`);
   if (!isDeepStrictEqual(pages.sort(), expected))
     fail(`tld/*/: ${pages} != TLDs in data ${expected}`);
+  for (const e of tldLinkFindings(dist, expected)) fail(e);
   if (!isDeepStrictEqual(tlds.tlds.map((t) => t.tld).sort(), expected)) fail('tlds.json: TLD list');
   const tldEnum = openapi.paths?.['/offers/{tld}.json']?.get?.parameters?.[0]?.schema?.enum;
   if (!isDeepStrictEqual([...(tldEnum ?? [])].sort(), expected))

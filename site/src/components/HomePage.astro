@@ -9,6 +9,7 @@ import Layout from '../layouts/Layout.astro';
 import PriceTableDe from './PriceTableDe';
 import PriceTableEn from './PriceTableEn';
 import SuggestProvider from './SuggestProvider.astro';
+import TldList from './TldList.astro';
 
 interface Props {
   lang: Lang;
@@ -34,6 +35,7 @@ const jsonLd = homeLd({ lang, description: t.description });
     {r.text} {r.lead}<a href={pathIn(lang, '/methodik/')}>{r.link}</a>{r.end}
   </p>
   {lang === 'de' ? <PriceTableDe client:load data={json} /> : <PriceTableEn client:load data={json} />}
+  <TldList lang={lang} heading={L.s.pages.allTlds} id="all-tlds" />
   <SuggestProvider lang={lang} />
   <noscript>
     <p class="noscript">{t.noscript}</p>

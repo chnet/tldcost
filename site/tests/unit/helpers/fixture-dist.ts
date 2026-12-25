@@ -1,7 +1,7 @@
 // A small build output that passes tests/build-checks.mjs, without an Astro build: the API files
 // come from the same functions the endpoints use (src/lib/api.ts, src/lib/openapi.ts), the data from
 // tests/fixtures/data; the HTML pages carry only what the checks read (lang, canonical, hreflang,
-// the English header link, the 404 English part) and no inline code.
+// the English header link, the 404 English part, the TLD link lists) and no inline code.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -34,6 +34,13 @@ export function providerTableHtml(header: string[], names: string[]): string {
   const th = header.map((h) => `<th>${h}</th>`).join('');
   const rows = names.map((n) => `<tr><td>${n}</td><td>x</td><td>–</td></tr>`).join('');
   return `<table><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/** The "All extensions" list of home, portfolio and methodology (TldList.astro), its links only. */
+export function tldLinksHtml(lang: 'de' | 'en', tlds: string[]): string {
+  const prefix = lang === 'en' ? '/en' : '';
+  const items = tlds.map((t) => `<li><a href="${prefix}/tld/${t}/">.${t}</a></li>`).join('');
+  return `<nav class="tld-nav"><ul>${items}</ul></nav>`;
 }
 
 /** A meta description of a valid length (check-meta-description.mjs), the default of page(). */
@@ -145,14 +152,22 @@ export function fixtureDist(): FixtureDist {
     ...tlds.map((t) => `/tld/${t}/`),
   ].flatMap((p) => [p, `/en${p}`]);
   for (const p of paths) write(`${p.slice(1)}index.html`, page(p));
+  for (const p of ['/', '/portfolio/']) {
+    write(`${p.slice(1)}index.html`, page(p, { body: tldLinksHtml('de', tlds) }));
+    write(`en${p}index.html`, page(`/en${p}`, { body: tldLinksHtml('en', tlds) }));
+  }
   const names = data.providers.map((p) => p.name);
   write(
     'methodik/index.html',
-    page('/methodik/', { body: providerTableHtml(PROVIDER_TABLE_HEADERS.de, names) }),
+    page('/methodik/', {
+      body: providerTableHtml(PROVIDER_TABLE_HEADERS.de, names) + tldLinksHtml('de', tlds),
+    }),
   );
   write(
     'en/methodik/index.html',
-    page('/en/methodik/', { body: providerTableHtml(PROVIDER_TABLE_HEADERS.en, names) }),
+    page('/en/methodik/', {
+      body: providerTableHtml(PROVIDER_TABLE_HEADERS.en, names) + tldLinksHtml('en', tlds),
+    }),
   );
   write('api/v1/index.html', page('/api/v1/', { noindex: true }));
   write('404.html', page('/404.html', { noindex: true, body: '<div lang="en">Not found</div>' }));

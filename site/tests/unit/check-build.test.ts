@@ -15,6 +15,7 @@ import {
   PAGE_BUDGET,
   pageType,
   SCHEMAS,
+  tldLinkFindings,
 } from '../build-checks.mjs';
 import { PROVIDER_TABLE_HEADERS } from '../../src/lib/provider-sources.mjs';
 import {
@@ -23,6 +24,7 @@ import {
   page,
   providerTableHtml,
   removeFixtureDists,
+  tldLinksHtml,
 } from './helpers/fixture-dist';
 
 afterAll(removeFixtureDists);
@@ -47,6 +49,63 @@ describe('build checks', () => {
     expect(r.summary).toBe(
       `${d.tlds.length} TLD files, ${d.tlds.length} TLD pages, ${8 + 2 * d.tlds.length} sitemap URLs`,
     );
+  });
+
+  it('require home, portfolio and methodology to link every TLD page of their language', () => {
+    const d = fixtureDist();
+    const [first, ...rest] = d.tlds;
+    expect(rest.length).toBeGreaterThan(0);
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([]);
+    // one link missing on the German home page
+    d.write('index.html', page('/', { body: tldLinksHtml('de', rest) }));
+    // the English portfolio links the German TLD pages
+    d.write(
+      'en/portfolio/index.html',
+      page('/en/portfolio/', { body: tldLinksHtml('de', d.tlds) }),
+    );
+    // a link in text only, not in an <a href>
+    d.write('methodik/index.html', page('/methodik/', { body: `<p>/tld/${first}/</p>` }));
+    d.remove('en/methodik/index.html');
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([
+      `index.html: no link to /tld/${first}/`,
+      `methodik/index.html: no link to ${d.tlds.map((t) => `/tld/${t}/`).join(', ')}`,
+      `en/portfolio/index.html: no link to ${d.tlds.map((t) => `/en/tld/${t}/`).join(', ')}`,
+      'en/methodik/index.html missing (links to the TLD pages)',
+    ]);
+    expect(check(d.dir, FIXTURE_DATA).errors).toContain(`index.html: no link to /tld/${first}/`);
+  });
+
+  it('read a TLD link after other attributes of the <a> and ignore other elements', () => {
+    const d = fixtureDist();
+    const links = d.tlds
+      .map((t) => `<a class="x" data-astro-cid-abc href="/tld/${t}/">.${t}</a>`)
+      .join('');
+    d.write('index.html', page('/', { body: links }));
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([]);
+    const fake = d.tlds.map((t) => `<link href="/tld/${t}/"><area href="/tld/${t}/">`).join('');
+    d.write('index.html', page('/', { body: fake }));
+    expect(tldLinkFindings(d.dir, d.tlds)).toHaveLength(1);
+  });
+
+  it('ignore TLD links in HTML comments and <template>, and never pass on an empty TLD list', () => {
+    const d = fixtureDist();
+    const all = tldLinksHtml('de', d.tlds);
+    for (const body of [
+      `<!-- ${all} -->`,
+      `<template>${all}</template>`,
+      `<TEMPLATE id="t">${all}</TEMPLATE>`,
+    ]) {
+      d.write('index.html', page('/', { body }));
+      expect(tldLinkFindings(d.dir, d.tlds), body).toEqual([
+        `index.html: no link to ${d.tlds.map((t) => `/tld/${t}/`).join(', ')}`,
+      ]);
+    }
+    // the list after a comment or a template still counts
+    d.write('index.html', page('/', { body: `<!-- note --><template><p>x</p></template>${all}` }));
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([]);
+    expect(tldLinkFindings(d.dir, [])).toEqual([
+      'no TLDs to check the links to the TLD pages against',
+    ]);
   });
 
   it('require the provider table of /methodik/ to list exactly the providers of the data', () => {
@@ -246,18 +305,24 @@ describe('build checks', () => {
   });
 
   it('run the CSP, i18n and lazy-chunk checks on the dist', () => {
+    // The portfolio pages are TLD link pages too (TLD_LINK_PAGES): a body without the TLD links
+    // also yields the link finding, in the order check() emits them (i18n, TLD links, CSP).
     expect(
       findings((d) =>
         d.write('portfolio/index.html', page('/portfolio/', { body: '<script>x()</script>' })),
       ),
     ).toEqual([
+      'portfolio/index.html: no link to /tld/com/, /tld/de/, /tld/io/',
       `${join('portfolio', 'index.html')}: inline <script> (blocked by the CSP, script-src/style-src 'self' only)`,
     ]);
     expect(
       findings((d) =>
         d.write('en/portfolio/index.html', page('/en/portfolio/', { body: '<p>Anbieter</p>' })),
       ),
-    ).toEqual(['/en/portfolio/: German UI text outside lang="de": Anbieter']);
+    ).toEqual([
+      '/en/portfolio/: German UI text outside lang="de": Anbieter',
+      'en/portfolio/index.html: no link to /en/tld/com/, /en/tld/de/, /en/tld/io/',
+    ]);
     expect(findings((d) => d.write('_astro/a.js', 'console.log("vite:preloadError")'))).toEqual([
       "_astro/a.js: Vite's own preload helper is in the build, the stub is not in effect",
     ]);
@@ -275,7 +340,13 @@ describe('build checks', () => {
       `${join('tld', 'de', 'index.html')}: 2 <meta name="description"> tags, expected exactly 1`,
     ]);
     expect(
-      findings((d) => d.write('en/index.html', page('/en/', { description: 'tldcost: Home' }))),
+      // with the TLD links the home page needs (issue 68), so only the description is wrong
+      findings((d) =>
+        d.write(
+          'en/index.html',
+          page('/en/', { description: 'tldcost: Home', body: tldLinksHtml('en', d.tlds) }),
+        ),
+      ),
     ).toEqual([
       `${join('en', 'index.html')}: description has 13 characters, 37 too few (expected 50 to 160); text: site/src/i18n/site-de.ts and site-en.ts (pages.*.description, pages.text.descriptions)`,
     ]);

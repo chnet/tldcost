@@ -6,6 +6,8 @@
 //   - all.json carries exactly the raw data from <data dir> (loadData);
 //   - every TLD with an offer has /tld/<tld>/index.html and /api/v1/offers/<tld>.json, and no page
 //     or file exists for a TLD without offers;
+//   - the home page, the portfolio and the methodology page link every TLD page of their language
+//     with a plain <a href> (issue 68);
 //   - sitemap.xml lists every built HTML page except 404.html and the /api/v1/ index (both
 //     noindex), and robots.txt points to it; /api/v1/index.html exists (archive issue 59);
 //   - in the sitemap, every page with prices has one <lastmod> = the data date (newest

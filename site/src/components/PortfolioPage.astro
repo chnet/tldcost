@@ -8,6 +8,7 @@ import { siteData } from '../lib/site-data';
 import Layout from '../layouts/Layout.astro';
 import BasketCalculatorDe from './BasketCalculatorDe';
 import BasketCalculatorEn from './BasketCalculatorEn';
+import TldList from './TldList.astro';
 
 interface Props {
   lang: Lang;
@@ -32,6 +33,7 @@ const json = JSON.stringify(buildBasketPayload(siteData(), lang));
       <BasketCalculatorEn client:load data={json} />
     )
   }
+  <TldList lang={lang} heading={LOCALES[lang].s.pages.allTlds} id="all-tlds" />
   <noscript>
     <p class="noscript">{t.noscript}</p>
   </noscript>

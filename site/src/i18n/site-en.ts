@@ -112,6 +112,7 @@ export const siteEn: SiteMessages = {
       link: 'Methodology',
       end: '.',
     },
+    allTlds: 'All extensions',
     index: {
       // titles: the page's own part only; Layout adds " | tldcost" (src/lib/title.ts, max. 60)
       title: 'Domain prices compared',

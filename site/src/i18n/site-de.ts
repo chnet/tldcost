@@ -117,6 +117,8 @@ export const siteDe = {
       link: 'Methodik',
       end: '.',
     },
+    /** Heading of the list of links to every TLD page: home, portfolio, methodology (TldList). */
+    allTlds: 'Alle Endungen',
     index: {
       // titles: the page's own part only; Layout adds " | tldcost" (src/lib/title.ts, max. 60)
       title: 'Domainpreise im Vergleich',

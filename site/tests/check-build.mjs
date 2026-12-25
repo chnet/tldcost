@@ -11,6 +11,8 @@
 //   - every provider country has its flag (/flags/<cc>.svg, flag-icons copied into public/flags/)
 //     and the flag licence is served;
 //   - no page needs an inline script or style (tests/check-csp.mjs; the CSP allows 'self' only);
+//   - every page has exactly one non-empty meta description; on indexable pages it has 50 to 160
+//     characters and an equal og:description (tests/check-meta-description.mjs);
 //   - the English version (Archiv-Issue 33): page pairs, hreflang, canonical, html lang, no German UI text on
 //     English pages (tests/check-i18n.mjs);
 //   - the stubbed preload helper is in effect and no lazy chunk needs CSS a page does not link

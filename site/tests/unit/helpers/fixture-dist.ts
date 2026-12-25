@@ -29,17 +29,31 @@ export function providerTableHtml(header: string[], names: string[]): string {
   return `<table><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-/** One page as the Layout writes it, reduced to what checkI18n and cspFindings read. */
-export function page(path: string, opts: { noindex?: boolean; body?: string } = {}): string {
+/** A meta description of a valid length (check-meta-description.mjs), the default of page(). */
+export const FIXTURE_DESCRIPTION =
+  'tldcost fixture page: a meta description of a valid length for the post-build checks.';
+
+/**
+ * One page as the Layout writes it, reduced to what checkI18n, cspFindings and
+ * metaDescriptionFindings read.
+ */
+export function page(
+  path: string,
+  opts: { noindex?: boolean; body?: string; description?: string } = {},
+): string {
   const en = path.startsWith('/en/');
   const de = en ? path.slice(3) : path;
   const enPath = en ? path : `/en${path}`;
-  const head = opts.noindex
-    ? '<meta name="robots" content="noindex">'
-    : `<link rel="canonical" href="${SITE_ORIGIN}${path}">` +
-      `<link rel="alternate" hreflang="de" href="${SITE_ORIGIN}${de}">` +
-      `<link rel="alternate" hreflang="en" href="${SITE_ORIGIN}${enPath}">` +
-      `<link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${de}">`;
+  const description = opts.description ?? FIXTURE_DESCRIPTION;
+  const head =
+    `<meta name="description" content="${description}">` +
+    (opts.noindex
+      ? '<meta name="robots" content="noindex">'
+      : `<link rel="canonical" href="${SITE_ORIGIN}${path}">` +
+        `<link rel="alternate" hreflang="de" href="${SITE_ORIGIN}${de}">` +
+        `<link rel="alternate" hreflang="en" href="${SITE_ORIGIN}${enPath}">` +
+        `<link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${de}">` +
+        `<meta property="og:description" content="${description}">`);
   const nav = `<nav class="tc-nav"><a href="${en ? '/en/api/' : '/api/'}">API</a></nav>`;
   return `<!doctype html><html lang="${en ? 'en' : 'de'}"><head>${head}</head><body>${nav}${opts.body ?? '<p>tldcost</p>'}</body></html>`;
 }

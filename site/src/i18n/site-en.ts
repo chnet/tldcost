@@ -91,6 +91,21 @@ export const siteEn: SiteMessages = {
     dataNote: (text): NoteText => ['Note (German): ', { de: text }],
   },
   pages: {
+    text: {
+      descriptions: {
+        methodik:
+          'How tldcost collects, checks and compares domain prices: sources, sorting, total cost over 2, 3 and 5 years, promotional prices and VAT.',
+        lizenz:
+          'Licences at tldcost: price data and API under CC BY 4.0 with a suggested attribution, code under Apache 2.0, plus fonts and flags.',
+        // no English changelog page yet; kept for the same keys as German (i18n test)
+        changelog:
+          'Changes to tldcost: where the data changes are recorded, which kinds of change there are and what changed in the methodology.',
+        impressum:
+          'Legal notice of tldcost: details of the provider, contact and the person responsible for the content of the open price comparison for domains.',
+        datenschutz:
+          'Privacy policy of tldcost: no cookies, no tracking; which data is processed when you visit the website and what rights you have.',
+      },
+    },
     ranking: {
       text: 'The order follows the selected column (default: total over 3 years, gross) and is not a recommendation. The offer on the provider’s own website always prevails.',
       lead: 'Details on sorting and collection: ',
@@ -108,7 +123,7 @@ export const siteEn: SiteMessages = {
     tld: {
       title: (tld) => `.${tld} domains: prices and total cost compared | tldcost`,
       description: (tld, n) =>
-        `What does a .${tld} domain cost? Prices from ${n} ${n2(n, 'provider', 'providers')} with total cost over 2, 3 and 5 years, renewal and contract terms. Open data, no affiliate links.`,
+        `What does a .${tld} domain cost? Prices from ${n} ${n2(n, 'provider', 'providers')} with total cost over 2, 3 and 5 years, renewal and contract terms. No affiliate links.`,
       h1: (tld) => `.${tld} domains: prices and total cost over 2, 3 and 5 years`,
       lead: (tld, n, oldest, newest) =>
         `Prices from ${n} ${n2(n, 'provider', 'providers')} for .${tld}. ${
@@ -120,7 +135,7 @@ export const siteEn: SiteMessages = {
     portfolio: {
       title: 'Portfolio calculator: several domains compared · tldcost',
       description:
-        'What does a whole domain portfolio cost over 1, 2, 3 or 5 years? Total price per provider for several extensions and counts, newly registered or transferred. Open data, no affiliate links.',
+        'What does a domain portfolio cost over 1, 2, 3 or 5 years? Total price per provider for several extensions, newly registered or transferred. No affiliate links.',
       h1: 'Portfolio calculator',
       intro:
         'Several domains, several extensions: enter your portfolio and see what it costs per provider over the selected period. The calculation is the same as in the table (setup fee once per domain, every payment due in full, see the methodology). A provider without one of the extensions or without a required value gets no total. The offer on the provider’s own website always prevails.',

@@ -177,6 +177,36 @@ describe('build checks', () => {
       "_astro/a.js: Vite's own preload helper is in the build, the stub is not in effect",
     ]);
   });
+
+  it('run the meta description check on every page, the noindex pages included', () => {
+    expect(
+      findings((d) =>
+        d.write(
+          'tld/de/index.html',
+          page('/tld/de/').replace('</head>', '<meta name="description" content="second"></head>'),
+        ),
+      ),
+    ).toEqual([
+      `${join('tld', 'de', 'index.html')}: 2 <meta name="description"> tags, expected exactly 1`,
+    ]);
+    expect(
+      findings((d) => d.write('en/index.html', page('/en/', { description: 'tldcost: Home' }))),
+    ).toEqual([
+      `${join('en', 'index.html')}: description has 13 characters, 37 too few (expected 50 to 160); text: site/src/i18n/site-de.ts and site-en.ts (pages.*.description, pages.text.descriptions)`,
+    ]);
+    expect(
+      findings((d) =>
+        d.write(
+          '404.html',
+          page('/404.html', {
+            noindex: true,
+            description: ' ',
+            body: '<div lang="en">Not found</div>',
+          }),
+        ),
+      ),
+    ).toEqual(['404.html: empty <meta name="description">']);
+  });
 });
 
 describe('check-build.mjs command line', () => {

@@ -21,9 +21,11 @@ const { Content } = await render(entry);
 const t = LOCALES[entry.data.lang].s.layout.translationNote;
 const legal = entry.data.slug === 'impressum' || entry.data.slug === 'datenschutz';
 const note = entry.data.lang === 'en' ? (legal ? t.legal : t.methodik) : '';
+const description =
+  LOCALES[entry.data.lang].s.pages.text.descriptions[entry.data.slug] ?? `tldcost: ${entry.data.title}`;
 ---
 
-<Layout title={`${entry.data.title} · tldcost`} description={`tldcost: ${entry.data.title}`} other={other}>
+<Layout title={`${entry.data.title} · tldcost`} description={description} other={other}>
   <article class="tc-prose">
     {note && <p class="tc-translation">{note}</p>}
     {drift && <p class="tc-translation tc-drift" role="note">{t.drift}</p>}

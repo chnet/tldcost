@@ -11,6 +11,7 @@ import { responseValidator, validateOpenApi } from './api-validator.mjs';
 import { cspFindings } from './check-csp.mjs';
 import { checkI18n } from './check-i18n.mjs';
 import { lazyChunkFindings } from './check-lazy-chunks.mjs';
+import { metaDescriptionFindings } from './check-meta-description.mjs';
 import { PROVIDER_TABLE_PAGES, providerTableFindings } from './check-provider-table.mjs';
 
 const SITE = 'https://tldcost.io';
@@ -192,9 +193,11 @@ export function check(distArg, dataArg) {
   if (!existsSync(join(dist, '404.html'))) fail('404.html missing');
   if (!existsSync(join(api, 'index.html'))) fail('api/v1/index.html missing');
   for (const f of htmlFiles(dist)) {
-    for (const e of cspFindings(readFileSync(f, 'utf8'))) {
+    const html = readFileSync(f, 'utf8');
+    for (const e of cspFindings(html)) {
       fail(`${relative(dist, f)}: ${e} (blocked by the CSP, script-src/style-src 'self' only)`);
     }
+    for (const e of metaDescriptionFindings(html)) fail(`${relative(dist, f)}: ${e}`);
   }
   for (const e of lazyChunkFindings(dist)) fail(e);
   for (const e of budgetFindings(dist)) fail(e);

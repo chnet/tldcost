@@ -100,6 +100,14 @@ export function pageType(rel) {
 export const TLD_LINK_PAGES = ['index.html', 'portfolio/index.html', 'methodik/index.html'];
 
 /**
+ * An HTML comment, a <template> or the start of an <a> with its href in group 1. A comment or a
+ * <template> is matched as a whole, up to the end of the page if it is not closed, so a link inside
+ * it is never a match of its own.
+ */
+const LINKS =
+  /<!--[\s\S]*?(?:--!?>|$)|<template\b[\s\S]*?(?:<\/template>|$)|<a\b[^>]*?\shref="([^"]*)"/gi;
+
+/**
  * A page of TLD_LINK_PAGES that is missing or misses a link to a TLD page, as findings. Links in an
  * HTML comment or a <template> do not count (they are not in the rendered page). An empty TLD list
  * is a finding too, so the check never passes without checking a link.
@@ -115,10 +123,8 @@ export function tldLinkFindings(dist, tlds) {
         out.push(`${rel} missing (links to the TLD pages)`);
         continue;
       }
-      const html = readFileSync(file, 'utf8')
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/<template\b[\s\S]*?<\/template>/gi, '');
-      const hrefs = new Set([...html.matchAll(/<a\b[^>]*?\shref="([^"]*)"/g)].map((m) => m[1]));
+      const html = readFileSync(file, 'utf8');
+      const hrefs = new Set([...html.matchAll(LINKS)].map((m) => m[1]));
       const lang = prefix ? '/en' : '';
       const missing = tlds.filter((t) => !hrefs.has(`${lang}/tld/${t}/`));
       if (missing.length)

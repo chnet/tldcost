@@ -92,8 +92,11 @@ describe('build checks', () => {
     const all = tldLinksHtml('de', d.tlds);
     for (const body of [
       `<!-- ${all} -->`,
+      `<!-- ${all} --!>`,
+      `<!-- ${all}`,
       `<template>${all}</template>`,
       `<TEMPLATE id="t">${all}</TEMPLATE>`,
+      `<template>${all}`,
     ]) {
       d.write('index.html', page('/', { body }));
       expect(tldLinkFindings(d.dir, d.tlds), body).toEqual([

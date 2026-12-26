@@ -5,9 +5,11 @@
 // scroll regions (src/lib/table-regions.mjs). Static HTML only, no client script. English pages
 // start with the translation note (Methodik: the German version is authoritative; Impressum and
 // Datenschutz: binding) and, when the German file has changed since the translation, a drift note.
+// The methodology page ends with the link list to every TLD page (TldList.astro, issue 68).
 import { render, type CollectionEntry } from 'astro:content';
 import { LOCALES } from '../i18n';
 import Layout from '../layouts/Layout.astro';
+import TldList from './TldList.astro';
 
 interface Props {
   entry: CollectionEntry<'pages'>;
@@ -21,12 +23,23 @@ const { Content } = await render(entry);
 const t = LOCALES[entry.data.lang].s.layout.translationNote;
 const legal = entry.data.slug === 'impressum' || entry.data.slug === 'datenschutz';
 const note = entry.data.lang === 'en' ? (legal ? t.legal : t.methodik) : '';
+const description =
+  LOCALES[entry.data.lang].s.pages.text.descriptions[entry.data.slug] ?? `tldcost: ${entry.data.title}`;
 ---
 
-<Layout title={`${entry.data.title} · tldcost`} description={`tldcost: ${entry.data.title}`} other={other}>
+<Layout title={entry.data.title} description={description} other={other}>
   <article class="tc-prose">
     {note && <p class="tc-translation">{note}</p>}
     {drift && <p class="tc-translation tc-drift" role="note">{t.drift}</p>}
     <Content />
   </article>
+  {
+    entry.data.slug === 'methodik' && (
+      <TldList
+        lang={entry.data.lang}
+        heading={LOCALES[entry.data.lang].s.pages.allTlds}
+        id="all-tlds"
+      />
+    )
+  }
 </Layout>

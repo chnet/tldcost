@@ -11,9 +11,11 @@ import {
   budgetFindings,
   check,
   contractFindings,
+  lastmodFindings,
   PAGE_BUDGET,
   pageType,
   SCHEMAS,
+  tldLinkFindings,
 } from '../build-checks.mjs';
 import { PROVIDER_TABLE_HEADERS } from '../../src/lib/provider-sources.mjs';
 import {
@@ -22,6 +24,7 @@ import {
   page,
   providerTableHtml,
   removeFixtureDists,
+  tldLinksHtml,
 } from './helpers/fixture-dist';
 
 afterAll(removeFixtureDists);
@@ -46,6 +49,66 @@ describe('build checks', () => {
     expect(r.summary).toBe(
       `${d.tlds.length} TLD files, ${d.tlds.length} TLD pages, ${8 + 2 * d.tlds.length} sitemap URLs`,
     );
+  });
+
+  it('require home, portfolio and methodology to link every TLD page of their language', () => {
+    const d = fixtureDist();
+    const [first, ...rest] = d.tlds;
+    expect(rest.length).toBeGreaterThan(0);
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([]);
+    // one link missing on the German home page
+    d.write('index.html', page('/', { body: tldLinksHtml('de', rest) }));
+    // the English portfolio links the German TLD pages
+    d.write(
+      'en/portfolio/index.html',
+      page('/en/portfolio/', { body: tldLinksHtml('de', d.tlds) }),
+    );
+    // a link in text only, not in an <a href>
+    d.write('methodik/index.html', page('/methodik/', { body: `<p>/tld/${first}/</p>` }));
+    d.remove('en/methodik/index.html');
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([
+      `index.html: no link to /tld/${first}/`,
+      `methodik/index.html: no link to ${d.tlds.map((t) => `/tld/${t}/`).join(', ')}`,
+      `en/portfolio/index.html: no link to ${d.tlds.map((t) => `/en/tld/${t}/`).join(', ')}`,
+      'en/methodik/index.html missing (links to the TLD pages)',
+    ]);
+    expect(check(d.dir, FIXTURE_DATA).errors).toContain(`index.html: no link to /tld/${first}/`);
+  });
+
+  it('read a TLD link after other attributes of the <a> and ignore other elements', () => {
+    const d = fixtureDist();
+    const links = d.tlds
+      .map((t) => `<a class="x" data-astro-cid-abc href="/tld/${t}/">.${t}</a>`)
+      .join('');
+    d.write('index.html', page('/', { body: links }));
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([]);
+    const fake = d.tlds.map((t) => `<link href="/tld/${t}/"><area href="/tld/${t}/">`).join('');
+    d.write('index.html', page('/', { body: fake }));
+    expect(tldLinkFindings(d.dir, d.tlds)).toHaveLength(1);
+  });
+
+  it('ignore TLD links in HTML comments and <template>, and never pass on an empty TLD list', () => {
+    const d = fixtureDist();
+    const all = tldLinksHtml('de', d.tlds);
+    for (const body of [
+      `<!-- ${all} -->`,
+      `<!-- ${all} --!>`,
+      `<!-- ${all}`,
+      `<template>${all}</template>`,
+      `<TEMPLATE id="t">${all}</TEMPLATE>`,
+      `<template>${all}`,
+    ]) {
+      d.write('index.html', page('/', { body }));
+      expect(tldLinkFindings(d.dir, d.tlds), body).toEqual([
+        `index.html: no link to ${d.tlds.map((t) => `/tld/${t}/`).join(', ')}`,
+      ]);
+    }
+    // the list after a comment or a template still counts
+    d.write('index.html', page('/', { body: `<!-- note --><template><p>x</p></template>${all}` }));
+    expect(tldLinkFindings(d.dir, d.tlds)).toEqual([]);
+    expect(tldLinkFindings(d.dir, [])).toEqual([
+      'no TLDs to check the links to the TLD pages against',
+    ]);
   });
 
   it('require the provider table of /methodik/ to list exactly the providers of the data', () => {
@@ -155,27 +218,172 @@ describe('build checks', () => {
     ]);
   });
 
+  it('require the data date as <lastmod> on pages with prices and none on text pages', () => {
+    const swap = (from: RegExp, to: string) => (d: ReturnType<typeof fixtureDist>) =>
+      d.write('sitemap.xml', readFileSync(join(d.dir, 'sitemap.xml'), 'utf8').replace(from, to));
+    const sitemapErrors = (breakIt: (d: ReturnType<typeof fixtureDist>) => void) =>
+      findings(breakIt).filter((e) => e.startsWith('sitemap.xml: '));
+    // a date that is not the data date (as a build date would be) on the first URL; fixed, so
+    // the case never depends on the day it runs
+    expect(
+      sitemapErrors(swap(/<lastmod>[^<]*<\/lastmod>/, '<lastmod>2999-01-01</lastmod>')),
+    ).toEqual([
+      expect.stringMatching(
+        /^sitemap\.xml: https:\/\/tldcost\.io\/\S*: <lastmod> 2999-01-01, want the data date \S+$/,
+      ),
+    ]);
+    // a <url> entry without <loc>, and a <loc> outside any <url> (its <url> tag removed)
+    expect(
+      sitemapErrors(swap(/<\/urlset>/, '  <url><lastmod>2026-11-12</lastmod></url>\n</urlset>')),
+    ).toContainEqual(expect.stringMatching(/<url> entries, \d+ <loc>$/));
+    expect(sitemapErrors(swap(/<url>(<loc>)/, '$1'))).toContainEqual(
+      expect.stringMatching(/<url> entries, \d+ <loc>$/),
+    );
+    // no <lastmod> at all on the first URL
+    expect(sitemapErrors(swap(/<lastmod>[^<]*<\/lastmod>/, ''))).toEqual([
+      expect.stringMatching(/: 0 <lastmod>, want 1 /),
+    ]);
+    // a TLD page with a date that is not the newest fetched_at of its TLD
+    const tldUrl = /(<loc>https:\/\/tldcost\.io\/tld\/[^<]+<\/loc>)<lastmod>[^<]*<\/lastmod>/;
+    expect(sitemapErrors(swap(tldUrl, '$1<lastmod>1999-01-01</lastmod>'))).toEqual([
+      expect.stringMatching(/\/tld\/[^/]+\/: <lastmod> 1999-01-01, want the data date /),
+    ]);
+    // a <lastmod> on a text page
+    const textUrl = /(<loc>https:\/\/tldcost\.io\/methodik\/<\/loc>)/;
+    expect(sitemapErrors(swap(textUrl, '$1<lastmod>2026-11-12</lastmod>'))).toEqual([
+      'sitemap.xml: https://tldcost.io/methodik/: <lastmod> without a data date',
+    ]);
+  });
+
+  it('compute the expected <lastmod> per page on their own (lastmodFindings)', () => {
+    const offers = [
+      { tld: 'de', evidence: { fetched_at: '2026-12-04T23:30:00Z' } },
+      { tld: 'io', evidence: { fetched_at: '2026-12-02T08:00:00Z' } },
+    ];
+    const xml = (home: string, io: string) =>
+      `<urlset>\n  <url><loc>https://tldcost.io/</loc><lastmod>${home}</lastmod></url>\n` +
+      `  <url><loc>https://tldcost.io/en/tld/io/</loc><lastmod>${io}</lastmod></url>\n</urlset>\n`;
+    expect(lastmodFindings(xml('2026-12-04', '2026-12-02'), offers)).toEqual([]);
+    // the site date on a TLD page whose own date is older
+    expect(lastmodFindings(xml('2026-12-04', '2026-12-04'), offers)).toEqual([
+      'https://tldcost.io/en/tld/io/: <lastmod> 2026-12-04, want the data date 2026-12-02',
+    ]);
+    // without offers: no <lastmod> allowed
+    expect(lastmodFindings(xml('2026-12-04', '2026-12-02'), [])).toEqual([
+      'https://tldcost.io/: <lastmod> without a data date',
+      'https://tldcost.io/en/tld/io/: <lastmod> without a data date',
+    ]);
+    // two <lastmod> in one entry
+    const twice = '<lastmod>2026-12-04</lastmod>'.repeat(2);
+    expect(lastmodFindings(`<url><loc>https://tldcost.io/</loc>${twice}</url>`, offers)).toEqual([
+      'https://tldcost.io/: 2 <lastmod>, want 1 (2026-12-04)',
+    ]);
+    // which pages have a date: home and portfolio in both languages, no text page
+    const one = (path: string, lastmod: string) =>
+      lastmodFindings(`<url><loc>https://tldcost.io${path}</loc>${lastmod}</url>`, offers);
+    for (const path of ['/', '/en/', '/portfolio/', '/en/portfolio/']) {
+      expect(one(path, '<lastmod>2026-12-04</lastmod>'), path).toEqual([]);
+      expect(one(path, ''), path).toEqual([
+        `https://tldcost.io${path}: 0 <lastmod>, want 1 (2026-12-04)`,
+      ]);
+    }
+    for (const path of [
+      '/api/',
+      '/en/api/',
+      '/methodik/',
+      '/en/impressum/',
+      '/changelog/',
+      '/en/changelog/',
+    ]) {
+      expect(one(path, ''), path).toEqual([]);
+      expect(one(path, '<lastmod>2026-12-04</lastmod>'), path).toEqual([
+        `https://tldcost.io${path}: <lastmod> without a data date`,
+      ]);
+    }
+  });
+
   it('require 404.html and the /api/v1/ index', () => {
     expect(findings((d) => d.remove('404.html'))).toEqual(['404.html missing']);
     expect(findings((d) => d.remove('api/v1/index.html'))).toContain('api/v1/index.html missing');
   });
 
   it('run the CSP, i18n and lazy-chunk checks on the dist', () => {
+    // The portfolio pages are TLD link pages too (TLD_LINK_PAGES): a body without the TLD links
+    // also yields the link finding, in the order check() emits them (i18n, TLD links, CSP).
     expect(
       findings((d) =>
         d.write('portfolio/index.html', page('/portfolio/', { body: '<script>x()</script>' })),
       ),
     ).toEqual([
+      'portfolio/index.html: no link to /tld/com/, /tld/de/, /tld/io/',
       `${join('portfolio', 'index.html')}: inline <script> (blocked by the CSP, script-src/style-src 'self' only)`,
     ]);
     expect(
       findings((d) =>
         d.write('en/portfolio/index.html', page('/en/portfolio/', { body: '<p>Anbieter</p>' })),
       ),
-    ).toEqual(['/en/portfolio/: German UI text outside lang="de": Anbieter']);
+    ).toEqual([
+      '/en/portfolio/: German UI text outside lang="de": Anbieter',
+      'en/portfolio/index.html: no link to /en/tld/com/, /en/tld/de/, /en/tld/io/',
+    ]);
     expect(findings((d) => d.write('_astro/a.js', 'console.log("vite:preloadError")'))).toEqual([
       "_astro/a.js: Vite's own preload helper is in the build, the stub is not in effect",
     ]);
+  });
+
+  it('run the meta description check on every page, the noindex pages included', () => {
+    expect(
+      findings((d) =>
+        d.write(
+          'tld/de/index.html',
+          page('/tld/de/').replace('</head>', '<meta name="description" content="second"></head>'),
+        ),
+      ),
+    ).toEqual([
+      `${join('tld', 'de', 'index.html')}: 2 <meta name="description"> tags, expected exactly 1`,
+    ]);
+    expect(
+      // with the TLD links the home page needs (issue 68), so only the description is wrong
+      findings((d) =>
+        d.write(
+          'en/index.html',
+          page('/en/', { description: 'tldcost: Home', body: tldLinksHtml('en', d.tlds) }),
+        ),
+      ),
+    ).toEqual([
+      `${join('en', 'index.html')}: description has 13 characters, 37 too few (expected 50 to 160); text: site/src/i18n/site-de.ts and site-en.ts (pages.*.description, pages.text.descriptions)`,
+    ]);
+    expect(
+      findings((d) =>
+        d.write(
+          '404.html',
+          page('/404.html', {
+            noindex: true,
+            description: ' ',
+            body: '<div lang="en">Not found</div>',
+          }),
+        ),
+      ),
+    ).toEqual(['404.html: empty <meta name="description">']);
+  });
+
+  it('run the structured-data check on every page (issue #71)', () => {
+    // only the JSON-LD findings: other checks may also report these reduced pages
+    const ldFindings = (breakIt: (d: ReturnType<typeof fixtureDist>) => void) =>
+      findings(breakIt).filter((e) => e.includes(': JSON-LD '));
+    const tld = fixtureDist().tlds[0];
+    const rel = `en/tld/${tld}/index.html`;
+    expect(ldFindings((d) => d.write(rel, page(`/en/tld/${tld}/`, { ld: '' })))).toEqual([
+      `${rel}: JSON-LD types [], expected ["BreadcrumbList"]`,
+    ]);
+    const broken = ldFindings((d) =>
+      d.write(
+        'portfolio/index.html',
+        page('/portfolio/', { ld: '<script type="application/ld+json">{"a":</script>' }),
+      ),
+    );
+    expect(broken).toHaveLength(1);
+    expect(broken[0]).toMatch(/^portfolio\/index\.html: JSON-LD block is not valid JSON \(/);
   });
 });
 

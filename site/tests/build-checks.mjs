@@ -11,7 +11,9 @@ import { responseValidator, validateOpenApi } from './api-validator.mjs';
 import { cspFindings } from './check-csp.mjs';
 import { checkI18n } from './check-i18n.mjs';
 import { lazyChunkFindings } from './check-lazy-chunks.mjs';
+import { metaDescriptionFindings } from './check-meta-description.mjs';
 import { PROVIDER_TABLE_PAGES, providerTableFindings } from './check-provider-table.mjs';
+import { structuredDataFindings } from './check-structured-data.mjs';
 
 const SITE = 'https://tldcost.io';
 
@@ -91,6 +93,47 @@ export function pageType(rel) {
   return 'other';
 }
 
+/**
+ * Pages that link every TLD page of their language with a plain <a href> (issue 68): the home page,
+ * the portfolio and the methodology page, German (/tld/<tld>/) and English (/en/tld/<tld>/).
+ */
+export const TLD_LINK_PAGES = ['index.html', 'portfolio/index.html', 'methodik/index.html'];
+
+/**
+ * An HTML comment, a <template> or the start of an <a> with its href in group 1. A comment or a
+ * <template> is matched as a whole, up to the end of the page if it is not closed, so a link inside
+ * it is never a match of its own.
+ */
+const LINKS =
+  /<!--[\s\S]*?(?:--!?>|$)|<template\b[\s\S]*?(?:<\/template>|$)|<a\b[^>]*?\shref="([^"]*)"/gi;
+
+/**
+ * A page of TLD_LINK_PAGES that is missing or misses a link to a TLD page, as findings. Links in an
+ * HTML comment or a <template> do not count (they are not in the rendered page). An empty TLD list
+ * is a finding too, so the check never passes without checking a link.
+ */
+export function tldLinkFindings(dist, tlds) {
+  if (tlds.length === 0) return ['no TLDs to check the links to the TLD pages against'];
+  const out = [];
+  for (const prefix of ['', 'en/']) {
+    for (const base of TLD_LINK_PAGES) {
+      const rel = `${prefix}${base}`;
+      const file = join(dist, rel);
+      if (!existsSync(file)) {
+        out.push(`${rel} missing (links to the TLD pages)`);
+        continue;
+      }
+      const html = readFileSync(file, 'utf8');
+      const hrefs = new Set([...html.matchAll(LINKS)].map((m) => m[1]));
+      const lang = prefix ? '/en' : '';
+      const missing = tlds.filter((t) => !hrefs.has(`${lang}/tld/${t}/`));
+      if (missing.length)
+        out.push(`${rel}: no link to ${missing.map((t) => `${lang}/tld/${t}/`).join(', ')}`);
+    }
+  }
+  return out;
+}
+
 /** Pages above their budget, as findings. */
 export function budgetFindings(dist, budget = PAGE_BUDGET) {
   const out = [];
@@ -103,6 +146,77 @@ export function budgetFindings(dist, budget = PAGE_BUDGET) {
     if (bytes.length > b.raw)
       out.push(`${rel}: ${bytes.length} bytes, budget for ${type} pages ${b.raw}`);
     if (gzip > b.gzip) out.push(`${rel}: ${gzip} bytes gzip, budget for ${type} pages ${b.gzip}`);
+  }
+  return out;
+}
+
+/** The title pattern of src/lib/title.ts, written out here: the check does not reuse that code. */
+export const TITLE_SUFFIX = ' | tldcost';
+export const TITLE_MAX = 60;
+/** Where the titles are written, for the finding on a long title. */
+export const TITLE_SOURCE =
+  'site/src/i18n/site-de.ts, site-en.ts (pages.*.title), docs/pages/ (front matter) or 404.astro';
+const decodeTitle = (s) =>
+  s.replace(
+    /&(amp|lt|gt|quot|#39|#x27);/g,
+    (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" })[e],
+  );
+
+/**
+ * One <title> per page, "<page title> | tldcost" with that separator only once and no other
+ * separator (" · "), at most TITLE_MAX characters (search engines cut longer titles).
+ */
+export function titleFindings(html) {
+  const titles = [...html.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => decodeTitle(m[1]));
+  if (titles.length !== 1) return [`${titles.length} <title> elements, want 1`];
+  const title = titles[0];
+  const out = [];
+  const name = title.endsWith(TITLE_SUFFIX) ? title.slice(0, -TITLE_SUFFIX.length) : null;
+  if (name === null || name === '' || name.includes(' | ') || name.includes(' · ')) {
+    out.push(`title "${title}" is not "<page title>${TITLE_SUFFIX}"`);
+  }
+  const length = [...title].length;
+  if (length > TITLE_MAX) {
+    out.push(
+      `title "${title}" has ${length} characters, ${length - TITLE_MAX} too many (max. ${TITLE_MAX}); text: ${TITLE_SOURCE}`,
+    );
+  }
+  return out;
+}
+
+/** The pages with the prices of all TLDs; written out here, not taken from the integration. */
+const ALL_PRICES_PAGES = ['/', '/en/', '/portfolio/', '/en/portfolio/'].map((p) => `${SITE}${p}`);
+
+/**
+ * Every page with prices has exactly one <lastmod> in the sitemap, and it is the data date, not the
+ * build time: the UTC day of the newest evidence.fetched_at of the TLD's offers for /tld/<tld>/ and
+ * /en/tld/<tld>/, of all offers for ALL_PRICES_PAGES. Every other page shows no prices and has
+ * no data date: there must be no <lastmod>, as for all pages without offers.
+ * Computed here from the data dir on its own (not with integrations/sitemap.mjs), so a wrong
+ * date in the integration is caught.
+ */
+export function lastmodFindings(sitemap, offers) {
+  const out = [];
+  const newest = (list) => {
+    if (list.length === 0) return null;
+    const ms = Math.max(...list.map((o) => Date.parse(o.evidence.fetched_at)));
+    return new Date(ms).toISOString().slice(0, 10);
+  };
+  const site = newest(offers);
+  for (const [entry] of sitemap.matchAll(/<url>[\s\S]*?<\/url>/g)) {
+    const loc = /<loc>([^<]+)<\/loc>/.exec(entry)?.[1] ?? '?';
+    const mods = [...entry.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)].map((m) => m[1]);
+    const tld = /^https:\/\/[^/]+\/(?:en\/)?tld\/([^/]+)\/$/.exec(loc)?.[1];
+    let want = null;
+    if (tld) want = newest(offers.filter((o) => o.tld === tld));
+    else if (ALL_PRICES_PAGES.includes(loc)) want = site;
+    if (want === null) {
+      if (mods.length) out.push(`${loc}: <lastmod> without a data date`);
+    } else if (mods.length !== 1) {
+      out.push(`${loc}: ${mods.length} <lastmod>, want 1 (${want})`);
+    } else if (mods[0] !== want) {
+      out.push(`${loc}: <lastmod> ${mods[0]}, want the data date ${want}`);
+    }
   }
   return out;
 }
@@ -168,6 +282,7 @@ export function check(distArg, dataArg) {
     fail(`offers/*.json: ${files} != TLDs in data ${expected}`);
   if (!isDeepStrictEqual(pages.sort(), expected))
     fail(`tld/*/: ${pages} != TLDs in data ${expected}`);
+  for (const e of tldLinkFindings(dist, expected)) fail(e);
   if (!isDeepStrictEqual(tlds.tlds.map((t) => t.tld).sort(), expected)) fail('tlds.json: TLD list');
   const tldEnum = openapi.paths?.['/offers/{tld}.json']?.get?.parameters?.[0]?.schema?.enum;
   if (!isDeepStrictEqual([...(tldEnum ?? [])].sort(), expected))
@@ -189,12 +304,22 @@ export function check(distArg, dataArg) {
   if (!isDeepStrictEqual(locs, htmlPages)) {
     fail(`sitemap.xml: ${JSON.stringify(locs)} != pages ${JSON.stringify(htmlPages)}`);
   }
+  // every <loc> sits in its own <url> entry (lastmodFindings reads the entries)
+  const entries = (sitemap.match(/<url>/g) ?? []).length;
+  if (entries !== locs.length) fail(`sitemap.xml: ${entries} <url> entries, ${locs.length} <loc>`);
+  for (const e of lastmodFindings(sitemap, data.offers)) fail(`sitemap.xml: ${e}`);
   if (!existsSync(join(dist, '404.html'))) fail('404.html missing');
   if (!existsSync(join(api, 'index.html'))) fail('api/v1/index.html missing');
   for (const f of htmlFiles(dist)) {
-    for (const e of cspFindings(readFileSync(f, 'utf8'))) {
+    const html = readFileSync(f, 'utf8');
+    for (const e of cspFindings(html)) {
       fail(`${relative(dist, f)}: ${e} (blocked by the CSP, script-src/style-src 'self' only)`);
     }
+    for (const e of metaDescriptionFindings(html)) fail(`${relative(dist, f)}: ${e}`);
+    for (const e of titleFindings(html)) fail(`${relative(dist, f)}: ${e}`);
+    const rel = relative(dist, f).split(sep).join('/');
+    const path = `/${rel.replace(/index\.html$/, '')}`;
+    for (const e of structuredDataFindings(html, path)) fail(`${rel}: ${e}`);
   }
   for (const e of lazyChunkFindings(dist)) fail(e);
   for (const e of budgetFindings(dist)) fail(e);

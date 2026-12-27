@@ -67,6 +67,57 @@ test('/tld/<tld>/ links the other TLD pages and its API file', async ({ page }) 
   await expect(page.locator('a[href="/api/v1/offers/de.json"]')).toHaveCount(1);
 });
 
+// Issue 68: home, portfolio and methodology link every TLD page of their language with a plain
+// <a href> in the server HTML (checked without JavaScript), and every link leads to a page. Every
+// nav landmark of these pages has a non-empty accessible name (aria-label or aria-labelledby), and
+// no two share one, so the new list is told apart from the header and footer navs.
+const ALL_TLDS_PAGES = [
+  { path: '/', lang: 'de', heading: 'Alle Endungen' },
+  { path: '/en/', lang: 'en', heading: 'All extensions' },
+  { path: '/portfolio/', lang: 'de', heading: 'Alle Endungen' },
+  { path: '/en/portfolio/', lang: 'en', heading: 'All extensions' },
+  { path: '/methodik/', lang: 'de', heading: 'Alle Endungen' },
+  { path: '/en/methodik/', lang: 'en', heading: 'All extensions' },
+] as const;
+
+for (const { path, lang, heading } of ALL_TLDS_PAGES) {
+  test(`${path} without JavaScript links every TLD page of its language`, async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(path);
+      const nav = page.locator('nav.tld-nav[aria-labelledby="all-tlds"]');
+      await expect(nav).toHaveCount(1);
+      await expect(nav.locator('h2#all-tlds')).toHaveText(heading);
+      const prefix = lang === 'en' ? '/en' : '';
+      const links = nav.locator('a');
+      const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+      expect(hrefs).toEqual(FIXTURE_PAYLOAD.tlds.map((t) => `${prefix}/tld/${t}/`));
+      for (const href of hrefs) {
+        const res = await page.request.get(href);
+        expect(res.status(), href).toBe(200);
+      }
+      const names = await page.locator('nav').evaluateAll((navs) =>
+        navs.map((n) => {
+          const by = n.getAttribute('aria-labelledby');
+          const label = by
+            ? by
+                .split(/\s+/)
+                .map((id) => document.getElementById(id)?.textContent ?? '')
+                .join(' ')
+            : (n.getAttribute('aria-label') ?? '');
+          return label.trim();
+        }),
+      );
+      expect(names).toContain(heading);
+      expect(names.filter((n) => n === '')).toEqual([]);
+      expect(new Set(names).size, names.join(' | ')).toBe(names.length);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 test('/api/: every linked API file exists and is JSON', async ({ page }) => {
   await page.goto('/api/');
   const hrefs = await page

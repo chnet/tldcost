@@ -22,6 +22,7 @@ import {
   repoLink,
 } from '../lib/report.mjs';
 import { siteData } from '../lib/site-data';
+import { datasetLd } from '../lib/structured-data';
 import Layout from '../layouts/Layout.astro';
 
 interface Props {
@@ -55,9 +56,22 @@ const schemaList = SCHEMA_NAMES.map((n) => link(schemaPath(n), n)).join(', ');
 const tldList = tlds.map((x) => `<a href="${attr(offersPath(x))}">.${esc(x)}</a>`).join(', ');
 const date = (iso: string | null | undefined) => (iso ? L.f.date(iso) : '–');
 const licensePage = lang === 'en' ? '/en/lizenz/' : '/lizenz/';
+// structured data (issue #71): the data set, with all.json as its download
+const jsonLd = datasetLd({
+  name: t.h1,
+  description: t.description,
+  pagePath: lang === 'en' ? '/en/api/' : '/api/',
+  allJsonPath: `${API_PATH}/all.json`,
+  dateModified: all.data_updated,
+});
 ---
 
-<Layout title={t.title} description={t.description} other={lang === 'de' ? '/en/api/' : '/api/'}>
+<Layout
+  title={t.title}
+  description={t.description}
+  other={lang === 'de' ? '/en/api/' : '/api/'}
+  jsonLd={jsonLd}
+>
   <article class="doc tc-prose">
     <h1>{t.h1}</h1>
     <p set:html={t.intro(`${SITE_ORIGIN}${API_PATH}`)} />

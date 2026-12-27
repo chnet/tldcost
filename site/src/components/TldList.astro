@@ -1,0 +1,56 @@
+---
+// A static list of links to the TLD pages (/tld/<tld>/, /en/tld/<tld>/) in the page language:
+// "All extensions" on home, portfolio and methodology page, "Other extensions" on a TLD
+// page (without its own TLD). Plain <a href> links in the server HTML, so crawlers and visitors
+// without JavaScript reach every TLD page (issue 68).
+import { pathIn, type Lang } from '../i18n';
+import { apiTlds, tldPagePath } from '../lib/api';
+import { siteData } from '../lib/site-data';
+
+interface Props {
+  lang: Lang;
+  /** Heading of the list (h2). */
+  heading: string;
+  /** id of the heading, unique on the page (the nav is labelled by it). */
+  id: string;
+  /** A TLD left out of the list (the TLD of the current page). */
+  exclude?: string;
+}
+const { lang, heading, id, exclude } = Astro.props;
+const tlds = apiTlds(siteData()).filter((x) => x !== exclude);
+---
+
+{
+  tlds.length > 0 && (
+    <nav class="tld-nav" aria-labelledby={id}>
+      <h2 id={id}>{heading}</h2>
+      <ul>
+        {tlds.map((x) => (
+          <li>
+            <a href={pathIn(lang, tldPagePath(x))}>.{x}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+<style>
+  .tld-nav h2 {
+    font-size: 1rem;
+    margin: 1.5rem 0 0.5rem;
+  }
+  .tld-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .tld-nav a {
+    display: inline-block;
+    min-width: 24px;
+    padding: 0.2rem 0.35rem;
+  }
+</style>

@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-online",
-    "fetched_at": "2026-12-15T02:32:07Z",
+    "fetched_at": "2026-12-28T17:10:02Z",
     "method": "scrape",
-    "evidence_hash": "sha256:6273d8dd1a90c1a3f2d1aa96dca9269560cd5cf2654f0eb5a0a9a61c0051e953",
+    "evidence_hash": "sha256:5b01cbb62449cc0f0a368d68353b4b2301e274431aa5e8fdd26101b33d8e865e",
     "confidence": "high"
   },
   "provider_verified": false

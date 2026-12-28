@@ -49,9 +49,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/biz-domain/",
-    "fetched_at": "2026-12-15T02:32:45Z",
+    "fetched_at": "2026-12-28T17:10:44Z",
     "method": "scrape",
-    "evidence_hash": "sha256:2e41490d096dc0e0a2936a896300136bf1abbf11158889da65a6efb3e61259c7",
+    "evidence_hash": "sha256:23f532cc8770ad2049b9409fc7acd0b83e9536d20352889f6fdca62a555ad0ea",
     "confidence": "high"
   },
   "provider_verified": false

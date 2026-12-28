@@ -16,9 +16,9 @@
   "evidence": {
     "source_url": "https://www.checkdomain.de/at-domain/",
     "source_endpoint": "https://www.checkdomain.de/domains/",
-    "fetched_at": "2026-12-15T02:31:42Z",
+    "fetched_at": "2026-12-28T17:09:36Z",
     "method": "scrape",
-    "evidence_hash": "sha256:eb906c1a7ec8990e0e5620756c899a83eb9e9029c84becd196381476d85318a0",
+    "evidence_hash": "sha256:f02ef6d9e449da55cd876233a9547f41bdc608bcccb0aac2577730c77fffbeaf",
     "confidence": "medium"
   },
   "provider_verified": false

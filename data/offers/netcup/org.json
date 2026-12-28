@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-org",
-    "fetched_at": "2026-12-15T02:31:56Z",
+    "fetched_at": "2026-12-28T17:09:51Z",
     "method": "scrape",
-    "evidence_hash": "sha256:aea7a1d9ced607f0ba5b9e85b72e452b3924d89507d23667598f4b18777e4e63",
+    "evidence_hash": "sha256:edf2961dd1ff3347ce01853af85bf09f313d69a3740f5d95e5db5fdf02e47c8d",
     "confidence": "high"
   },
   "provider_verified": false

@@ -45,9 +45,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/berlin-domain/",
-    "fetched_at": "2026-12-15T02:32:42Z",
+    "fetched_at": "2026-12-28T17:10:41Z",
     "method": "scrape",
-    "evidence_hash": "sha256:85afed5ecf04c0745da1c9f34ea061ef693fe0b4a8cfc0dbe0ba1a7630663eec",
+    "evidence_hash": "sha256:12db516aeea8ee30e0027b3ebb3295a6f229aea8c3b47ef46b80f89438415208",
     "confidence": "high"
   },
   "provider_verified": false

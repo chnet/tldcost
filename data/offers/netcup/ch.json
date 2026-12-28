@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-ch",
-    "fetched_at": "2026-12-15T02:32:04Z",
+    "fetched_at": "2026-12-28T17:09:59Z",
     "method": "scrape",
-    "evidence_hash": "sha256:9ed2b107b38857c5c0b4c710f4d70e4cca27e6f249ebef5d763bb001f336019f",
+    "evidence_hash": "sha256:40cd4c34eac0d2f7642dbb1def161cc9c5295334193dd81a92f4643ae58e1745",
     "confidence": "high"
   },
   "provider_verified": false

@@ -30,9 +30,9 @@
   },
   "evidence": {
     "source_url": "https://www.netcup.com/de/domain/zusaetzliche-domain-berlin",
-    "fetched_at": "2026-12-15T02:32:08Z",
+    "fetched_at": "2026-12-28T17:10:03Z",
     "method": "scrape",
-    "evidence_hash": "sha256:05e3d5f919dcd843b723aa6623910ca2a7668daff632a7eb959cf90c1d065c8a",
+    "evidence_hash": "sha256:570e15af5d15d0a355dafcdef86770db0af782e5726a9063f9a30a3fd6300fb2",
     "confidence": "high"
   },
   "provider_verified": false

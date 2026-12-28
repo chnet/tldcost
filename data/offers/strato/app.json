@@ -49,9 +49,9 @@
   },
   "evidence": {
     "source_url": "https://www.strato.de/domains/app-domain/",
-    "fetched_at": "2026-12-15T02:32:34Z",
+    "fetched_at": "2026-12-28T17:10:33Z",
     "method": "scrape",
-    "evidence_hash": "sha256:37a6ae45ce29a0dc69579068ccffe5a17890275be0827c8b0e4dc62ae9195a2b",
+    "evidence_hash": "sha256:4e379f0ab3a211a645b074ffb148909b286ba13c8b2c373a48b72e27882b9bc7",
     "confidence": "high"
   },
   "provider_verified": false

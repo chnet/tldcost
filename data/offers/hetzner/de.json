@@ -28,9 +28,9 @@
   },
   "evidence": {
     "source_url": "https://www.hetzner.com/de/registrationrobot/",
-    "fetched_at": "2026-12-15T02:31:48Z",
+    "fetched_at": "2026-12-28T17:09:43Z",
     "method": "scrape",
-    "evidence_hash": "sha256:9428ea9db148a5b036dc92915fade51410cf9df1058f977344b640a6c7c043f8",
+    "evidence_hash": "sha256:f198252d4995f27cc897e520267dee9d094105c261d456d859985dcf719db4a1",
     "confidence": "medium"
   },
   "provider_verified": false

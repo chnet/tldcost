@@ -33,9 +33,9 @@
   },
   "evidence": {
     "source_url": "https://www.ionos.de/domains/domain-preistabelle",
-    "fetched_at": "2026-12-15T02:31:51Z",
+    "fetched_at": "2026-12-28T17:09:46Z",
     "method": "scrape",
-    "evidence_hash": "sha256:ebc32035d35c44575983309a4bb76e5b2a7806feef15d7992d2e5766747d9e81",
+    "evidence_hash": "sha256:31d30e74875522e640af57dbffa15f4a3f0a6c4e7946ef19d8d6d1a283a4f3f2",
     "confidence": "medium"
   },
   "provider_verified": false

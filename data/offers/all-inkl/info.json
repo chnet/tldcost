@@ -28,9 +28,9 @@
   },
   "evidence": {
     "source_url": "https://all-inkl.com/domains/preise",
-    "fetched_at": "2026-12-15T02:31:34Z",
+    "fetched_at": "2026-12-28T17:09:28Z",
     "method": "scrape",
-    "evidence_hash": "sha256:2d8195db052e965446b7ef21899fada195a0387ce5df6380554c6145b0c79f4d",
+    "evidence_hash": "sha256:041c86c594514e2370fc28d3259a45383a346c451d4f0b9d3e251e575158508e",
     "confidence": "medium"
   },
   "provider_verified": false
